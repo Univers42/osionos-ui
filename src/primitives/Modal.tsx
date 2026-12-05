@@ -12,6 +12,7 @@
 
 import React, { useEffect, useId, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import { modalOverlayClass, modalPanelClass, type ModalPlacement } from "./modalLayout";
 
 interface ModalProps {
   open: boolean;
@@ -20,6 +21,10 @@ interface ModalProps {
   description?: string;
   size?: "sm" | "md" | "lg" | "xl" | "full";
   initialFocusRef?: React.RefObject<HTMLElement>;
+  /** Opt-in. "top" anchors the panel 18vh down instead of centring it. Default "center". */
+  placement?: ModalPlacement;
+  /** Opt-in. Replaces the size width and the entry animation; the overlay surface stays. */
+  panelClassName?: string;
   children: React.ReactNode;
 }
 
@@ -56,14 +61,6 @@ function unlockBodyScroll() {
   if (bodyLockCount === 0) document.body.style.overflow = previousBodyOverflow;
 }
 
-const SIZE_CLASS = {
-  sm: "max-w-md",
-  md: "max-w-2xl",
-  lg: "max-w-4xl",
-  xl: "max-w-6xl",
-  full: "h-[calc(100vh-32px)] max-w-[calc(100vw-32px)]",
-} as const;
-
 export const Modal: React.FC<ModalProps> = ({
   open,
   onClose,
@@ -71,6 +68,8 @@ export const Modal: React.FC<ModalProps> = ({
   description,
   size = "md",
   initialFocusRef,
+  placement = "center",
+  panelClassName,
   children,
 }) => {
   const titleId = useId();
@@ -146,7 +145,7 @@ export const Modal: React.FC<ModalProps> = ({
       // dismisses the modal, which re-mounts those handlers mid-dispatch and is then
       // delivered to them. Outside-click handlers skip targets inside this marker.
       data-modal-overlay=""
-      className="fixed inset-0 z-[var(--osio-z-modal)] flex items-center justify-center bg-[var(--osio-overlay)] px-4 py-6 animate-[osio-overlay-in_var(--osio-dur-base)_var(--osio-ease-standard)]"
+      className={modalOverlayClass(placement)}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -158,7 +157,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`w-full overflow-hidden rounded-[var(--osio-overlay-radius)] border border-[var(--osio-overlay-border)] bg-[var(--osio-overlay-bg)] shadow-[var(--osio-e4)] outline-none animate-[osio-modal-in_var(--osio-dur-base)_var(--osio-ease-emphasized)] ${SIZE_CLASS[size]}`}
+        className={modalPanelClass(size, panelClassName)}
         onMouseDown={(event) => event.stopPropagation()}
       >
         {title ? <h2 id={titleId} className="sr-only">{title}</h2> : null}
