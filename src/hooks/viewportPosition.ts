@@ -106,3 +106,22 @@ export function clampAnchoredPanelPosition(
     maxHeight,
   };
 }
+
+/** A menu opening to the right of a vertical trigger (a rail icon): top edges aligned,
+ *  or bottom edges when the menu would overrun the viewport. `origin` is the corner
+ *  touching the trigger, so the menu can grow from it and shrink back into it. */
+export function clampTriggerSideMenuPosition(
+  triggerRect: TriggerRect,
+  menuRect: MenuRect,
+  options: Omit<TriggerAlignedMenuPositionOptions, "align"> = {},
+) {
+  const gap = options.gap ?? 6;
+  const margin = options.margin ?? 12;
+  const viewportHeight = globalThis.innerHeight;
+  const fitsDown = triggerRect.top + menuRect.height <= viewportHeight - margin;
+  return {
+    top: fitsDown ? triggerRect.top : Math.max(margin, triggerRect.bottom - menuRect.height),
+    left: clamp(triggerRect.right + gap, margin, globalThis.innerWidth - menuRect.width - margin),
+    origin: fitsDown ? "left top" : "left bottom",
+  };
+}

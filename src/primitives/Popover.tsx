@@ -15,7 +15,7 @@ import { createPortal } from "react-dom";
 
 import { cx } from "../shared/classNames";
 import { useEscapeKey } from "../hooks/useEscapeKey";
-import { clampTriggerAlignedMenuPosition } from "../hooks/viewportPosition";
+import { clampTriggerAlignedMenuPosition, clampTriggerSideMenuPosition } from "../hooks/viewportPosition";
 import { MEASURING_STYLE } from "../hooks/popoverMeasure";
 
 /**
@@ -25,6 +25,8 @@ import { MEASURING_STYLE } from "../hooks/popoverMeasure";
  *   open: boolean                              visibility
  *   onClose: () => void                        called on Escape / outside click
  *   align?: "start" | "end"                    (default "start")
+ *   side?: "bottom" | "right"                  (default "bottom"); right grows from the anchor's corner
+ *   animateExit?: boolean                      plays the entrance backwards before unmounting
  *   className?: string
  *   children: React.ReactNode
  * Surface chrome matches Menu: the overlay surface tokens.
@@ -34,13 +36,23 @@ export interface PopoverProps {
   open: boolean;
   onClose: () => void;
   align?: "start" | "end";
+  /** Where the panel opens: below the anchor (default) or beside it, for a vertical rail. */
+  side?: "bottom" | "right";
+  /** Keep the panel mounted while it plays its entrance backwards into the anchor. */
+  animateExit?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
-export const Popover: React.FC<PopoverProps> = ({ anchorRef, open, onClose, align = "start", className, children }) => {
+export const Popover: React.FC<PopoverProps> = ({
+  anchorRef, open, onClose, align = "start", side = "bottom", animateExit = false, className, children,
+}) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [style, setStyle] = useState<React.CSSProperties>(MEASURING_STYLE);
+  // `shown` trails `open` by one exit animation when animateExit is set.
+  const [shown, setShown] = useState(open);
+  if (open !== shown && (open || !animateExit)) setShown(open);
+  const closing = shown && !open;
 
   useEscapeKey(onClose, open);
 
@@ -51,7 +63,16 @@ export const Popover: React.FC<PopoverProps> = ({ anchorRef, open, onClose, alig
       const panel = panelRef.current;
       if (!anchor || !panel) return;
       const a = anchor.getBoundingClientRect();
-      const pos = clampTriggerAlignedMenuPosition(a, { width: panel.offsetWidth, height: panel.offsetHeight }, { align });
+      const size = { width: panel.offsetWidth, height: panel.offsetHeight };
+      if (side === "right") {
+        const pos = clampTriggerSideMenuPosition(a, size);
+        setStyle({
+          position: "fixed", top: pos.top, left: pos.left, opacity: 1, zIndex: 10003,
+          transformOrigin: pos.origin, ["--osio-overlay-from-transform" as string]: "translateX(-4px) scale(0.96)",
+        });
+        return;
+      }
+      const pos = clampTriggerAlignedMenuPosition(a, size, { align });
       setStyle({ position: "fixed", top: pos.top, left: pos.left, opacity: 1, zIndex: 10003 });
     };
     const frame = requestAnimationFrame(place);
@@ -69,16 +90,22 @@ export const Popover: React.FC<PopoverProps> = ({ anchorRef, open, onClose, alig
       globalThis.removeEventListener("resize", place);
       document.removeEventListener("scroll", place, true);
     };
-  }, [align, anchorRef, onClose, open]);
+  }, [align, anchorRef, onClose, open, side]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!(open || closing) || typeof document === "undefined") return null;
 
   return createPortal(
     <div
       ref={panelRef}
       style={style}
+      onAnimationEnd={(event) => {
+        if (closing && event.target === event.currentTarget) setShown(false);
+      }}
       className={cx(
-        "rounded-[var(--osio-overlay-radius)] border border-[var(--osio-overlay-border)] bg-[var(--osio-overlay-bg)] p-[var(--osio-overlay-padding)] shadow-[var(--osio-overlay-shadow)] outline-none animate-[osio-pop-in_var(--osio-dur-fast)_var(--osio-ease-emphasized)]",
+        "rounded-[var(--osio-overlay-radius)] border border-[var(--osio-overlay-border)] bg-[var(--osio-overlay-bg)] p-[var(--osio-overlay-padding)] shadow-[var(--osio-overlay-shadow)] outline-none",
+        closing
+          ? "pointer-events-none animate-[osio-pop-out_var(--osio-dur-fast)_var(--osio-ease-standard)_both]"
+          : "animate-[osio-pop-in_var(--osio-dur-fast)_var(--osio-ease-emphasized)]",
         className,
       )}
     >
