@@ -14,6 +14,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 
+import { followAnchor } from "../hooks/followAnchor";
+import { floatingBoundary } from "../hooks/viewportPosition";
 import { menuPlacement, showsValue, triggerMoved, type MenuWidth } from "./dropdownLayout";
 import { TRIGGER_BASE, TRIGGER_VARIANT } from "./dropdownStyles";
 
@@ -76,9 +78,15 @@ export function Dropdown<T extends string>({
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
     if (!trigger) return;
+    const chrome = floatingBoundary(0);
     const placement = menuPlacement(
       trigger.getBoundingClientRect(),
-      { width: globalThis.innerWidth, height: globalThis.innerHeight },
+      {
+        width: globalThis.innerWidth,
+        height: globalThis.innerHeight,
+        insetTop: chrome.top,
+        insetBottom: globalThis.innerHeight - chrome.bottom,
+      },
       width,
       align,
     );
@@ -145,16 +153,19 @@ export function Dropdown<T extends string>({
       if (openedAt && now && !triggerMoved(openedAt, now)) return;
       closeMenu();
     };
-    const handleResize = () => updatePosition();
+    // The trigger can move without a scroll or resize: a phone page slides in on a transform.
+    const stopFollowing = followAnchor(() => {
+      const box = triggerRef.current?.getBoundingClientRect();
+      return box ? `${box.left},${box.top},${box.right},${box.bottom},${innerWidth},${innerHeight}` : null;
+    }, updatePosition);
 
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("scroll", handleScroll, true);
-    globalThis.addEventListener("resize", handleResize);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("scroll", handleScroll, true);
-      globalThis.removeEventListener("resize", handleResize);
+      stopFollowing();
     };
   }, [activeIndex, closeMenu, open, updatePosition]);
 

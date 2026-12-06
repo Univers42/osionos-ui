@@ -12,6 +12,9 @@ export interface TriggerRect {
 export interface Viewport {
   width: number;
   height: number;
+  /** App chrome the list must not cover (see floatingBoundary); 0 when absent. */
+  insetTop?: number;
+  insetBottom?: number;
 }
 
 export type MenuWidth = number | "trigger" | "auto";
@@ -47,14 +50,16 @@ export function menuPlacement(
   width: MenuWidth,
   align: "start" | "end",
 ): MenuPlacement {
-  const maxHeight = Math.min(MAX_MENU_HEIGHT, viewport.height - VIEWPORT_PAD * 2);
+  const minTop = VIEWPORT_PAD + (viewport.insetTop ?? 0);
+  const maxBottom = viewport.height - VIEWPORT_PAD - (viewport.insetBottom ?? 0);
+  const maxHeight = Math.min(MAX_MENU_HEIGHT, maxBottom - minTop);
   const belowTop = rect.bottom + GAP;
   // Above the trigger the list is anchored by its bottom edge, so a short list
   // hugs the trigger rather than starting where a list of maxHeight would.
-  const opensAbove = belowTop + maxHeight > viewport.height - VIEWPORT_PAD && rect.top - maxHeight - GAP > VIEWPORT_PAD;
+  const opensAbove = belowTop + maxHeight > maxBottom && rect.top - maxHeight - GAP > minTop;
   const top = opensAbove
     ? { bottom: viewport.height - rect.top + GAP }
-    : { top: clamp(belowTop, VIEWPORT_PAD, viewport.height - maxHeight - VIEWPORT_PAD) };
+    : { top: clamp(belowTop, minTop, maxBottom - maxHeight) };
 
   if (width === "auto") {
     const reach = Math.max(rect.width, 0);

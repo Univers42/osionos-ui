@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 
 import { cx } from "../shared/classNames";
 import { useEscapeKey } from "../hooks/useEscapeKey";
+import { followAnchor } from "../hooks/followAnchor";
 import { clampTriggerAlignedMenuPosition, clampTriggerSideMenuPosition } from "../hooks/viewportPosition";
 import { MEASURING_STYLE } from "../hooks/popoverMeasure";
 
@@ -44,6 +45,12 @@ export interface PopoverProps {
   children: React.ReactNode;
 }
 
+/** The room the panel has inside the floating boundary; content that can grow past it
+ *  caps itself with `max-height: var(--osio-popover-max-h)` and scrolls. */
+const MAX_HEIGHT_VAR = "--osio-popover-max-h" as string;
+/** The panel's own padding and 1px border sit around the content, so the content gets less. */
+const contentMaxHeight = (panelMaxHeight: number) => `calc(${panelMaxHeight}px - 2 * var(--osio-overlay-padding, 0px) - 2px)`;
+
 export const Popover: React.FC<PopoverProps> = ({
   anchorRef, open, onClose, align = "start", side = "bottom", animateExit = false, className, children,
 }) => {
@@ -68,27 +75,33 @@ export const Popover: React.FC<PopoverProps> = ({
         const pos = clampTriggerSideMenuPosition(a, size);
         setStyle({
           position: "fixed", top: pos.top, left: pos.left, opacity: 1, zIndex: 10003,
-          transformOrigin: pos.origin, ["--osio-overlay-from-transform" as string]: "translateX(-4px) scale(0.96)",
+          [MAX_HEIGHT_VAR]: contentMaxHeight(pos.maxHeight), transformOrigin: pos.origin, ["--osio-overlay-from-transform" as string]: "translateX(-4px) scale(0.96)",
         });
         return;
       }
       const pos = clampTriggerAlignedMenuPosition(a, size, { align });
-      setStyle({ position: "fixed", top: pos.top, left: pos.left, opacity: 1, zIndex: 10003 });
+      setStyle({
+        position: "fixed", top: pos.top, left: pos.left, opacity: 1, zIndex: 10003, [MAX_HEIGHT_VAR]: contentMaxHeight(pos.maxHeight),
+      });
     };
-    const frame = requestAnimationFrame(place);
+    const measure = () => {
+      const anchor = anchorRef.current;
+      const panel = panelRef.current;
+      if (!anchor || !panel) return null;
+      const a = anchor.getBoundingClientRect();
+      return `${a.left},${a.top},${a.right},${a.bottom},${panel.offsetWidth},${panel.offsetHeight},${innerWidth},${innerHeight}`;
+    };
+    // Follows the anchor while open: it can scroll, resize or slide (a transform) under the panel.
+    const stopFollowing = followAnchor(measure, place);
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (panelRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
       onClose();
     };
     document.addEventListener("pointerdown", onPointerDown);
-    globalThis.addEventListener("resize", place);
-    document.addEventListener("scroll", place, true);
     return () => {
-      cancelAnimationFrame(frame);
+      stopFollowing();
       document.removeEventListener("pointerdown", onPointerDown);
-      globalThis.removeEventListener("resize", place);
-      document.removeEventListener("scroll", place, true);
     };
   }, [align, anchorRef, onClose, open, side]);
 
@@ -97,6 +110,7 @@ export const Popover: React.FC<PopoverProps> = ({
   return createPortal(
     <div
       ref={panelRef}
+      data-osio-popover=""
       style={style}
       onAnimationEnd={(event) => {
         if (closing && event.target === event.currentTarget) setShown(false);

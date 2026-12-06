@@ -61,3 +61,14 @@ test('an empty-string option shows the placeholder, a real one shows its label',
   assert.equal(showsValue(undefined), false);
   assert.equal(showsValue({ value: 'Doing' }), true);
 });
+
+test('a list never opens over published chrome: under the menubar, above the bottom navigation', () => {
+  const nearTop = { left: 100, right: 200, top: 10, bottom: 30, width: 100 };
+  const chrome = { ...PHONE, insetTop: 40, insetBottom: 56 };
+  const below = menuPlacement(nearTop, chrome, 'trigger', 'start');
+  assert.ok((below.top ?? 0) >= 40 + VIEWPORT_PAD);
+  assert.ok((below.top ?? 0) + below.maxHeight <= 844 - 56 - VIEWPORT_PAD);
+  const low = { left: 100, right: 200, top: 760, bottom: 780, width: 100 };
+  const above = menuPlacement(low, chrome, 'trigger', 'start');
+  assert.equal(above.bottom, 844 - 760 + 6);
+});
