@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { createPortal } from "react-dom";
 
 import { useEscapeKey } from "../hooks/useEscapeKey";
-import { tooltipPosition, type TooltipSide } from "../hooks/tooltipPosition";
+import { tooltipPosition, triggerOwnsOpenPopup, type TooltipSide } from "../hooks/tooltipPosition";
 
 export interface TooltipProps {
   label: React.ReactNode;
   side?: TooltipSide;
   /** Hover delay before the tooltip opens. Keyboard focus opens it at once. */
   delayMs?: number;
-  children: React.ReactElement<{ "aria-describedby"?: string }>;
+  children: React.ReactElement<{ "aria-describedby"?: string; "aria-expanded"?: boolean | "true" | "false" }>;
 }
 
 function useTooltipOpen(delayMs: number): { open: boolean; show: (immediate: boolean) => void; hide: () => void } {
@@ -102,7 +102,8 @@ const TooltipBubble: React.FC<TooltipBubbleProps> = ({ id, label, side, anchorRe
  *   children: single element         gains the tooltip in aria-describedby while open
  */
 export const Tooltip: React.FC<TooltipProps> = ({ label, side = "top", delayMs = 400, children }) => {
-  const { open, show, hide } = useTooltipOpen(delayMs);
+  const { open: hovered, show, hide } = useTooltipOpen(delayMs);
+  const open = hovered && !triggerOwnsOpenPopup(children.props);
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
   const describedBy = [children.props["aria-describedby"], open ? tooltipId : undefined].filter(Boolean).join(" ");

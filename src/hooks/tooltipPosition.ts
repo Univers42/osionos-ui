@@ -75,3 +75,10 @@ export function tooltipPosition(
   const top = clamp(trigger.top + trigger.height / 2 - tooltip.height / 2, margin, viewport.height - tooltip.height - margin);
   return { top, left, side };
 }
+
+/** A trigger whose menu or popup is open (`aria-expanded`) keeps its tooltip down:
+ *  the label would sit under, or on top of, the very panel it names. */
+export function triggerOwnsOpenPopup(props: { "aria-expanded"?: unknown }): boolean {
+  const expanded = props["aria-expanded"];
+  return expanded === true || expanded === "true";
+}

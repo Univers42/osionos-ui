@@ -4,6 +4,7 @@ import test from 'node:test';
 import { AVATAR_TINTS, avatarTint, initialsOf } from '../src/shared/initials.ts';
 import { tooltipPosition } from '../src/hooks/tooltipPosition.ts';
 import { MEASURING_STYLE } from '../src/hooks/popoverMeasure.ts';
+import { triggerOwnsOpenPopup } from '../src/hooks/tooltipPosition.ts';
 
 /**
  * Avatar and Tooltip render through React, so the host's e2e suite covers the
@@ -109,4 +110,11 @@ test('a popover is measured out of the page flow, so its first open lands under 
   // In the flow, the portaled panel is as wide as the page and the clamp puts it at the left edge.
   assert.equal(MEASURING_STYLE.position, 'fixed');
   assert.equal(MEASURING_STYLE.opacity, 0);
+});
+
+test('a tooltip stays hidden while its trigger has its own menu open', () => {
+  assert.equal(triggerOwnsOpenPopup({ 'aria-expanded': true }), true);
+  assert.equal(triggerOwnsOpenPopup({ 'aria-expanded': 'true' }), true);
+  assert.equal(triggerOwnsOpenPopup({ 'aria-expanded': false }), false);
+  assert.equal(triggerOwnsOpenPopup({}), false);
 });
