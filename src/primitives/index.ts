@@ -17,6 +17,7 @@ export * from "./MiniTabs";
 export * from "./Modal";
 export * from "./Popover";
 export * from "./ToastViewport";
+export * from "./RangeInput";
 export * from "./Toggle";
 export * from "./Tooltip";
 export * from "./useSettingsSearchIndex";
