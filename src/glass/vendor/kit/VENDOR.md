@@ -1,0 +1,60 @@
+# Vendored: Univers42/liquid-glass engine
+
+The library's main WebGL2 engine and its React layer, copied from
+`github.com/Univers42/liquid-glass` at commit `4fe6b2c`, MIT (see `../LICENSE`).
+`../../GlassBody.tsx` uses `GlassLayer` to paint an osionos control's body in glass. This is a
+second renderer beside the controls renderer in `../` (the Switch): the two share no code and
+each keeps one WebGL2 context for the whole page.
+
+| file | upstream path (`src/components/liquid-glass/`) | changed |
+|---|---|---|
+| `engine.ts` | `engine.ts` | P4, P5 |
+| `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
+| `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
+
+Every file also starts with one line naming this origin. Upstream's `glass-lens.tsx` (segmented
+controls) is not copied: nothing here uses it.
+
+## osionos changes
+
+Each carries an `osionos P<n>` comment in the file, and `tests/canvas/glass-kit.test.ts` pins
+each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was added while building).
+
+- **P1, the sampling mark** (`glass-layer.tsx`). The layer reads the host's own fill "with the
+  glass briefly lifted" and refuses a host whose computed `background-image` is not `none`.
+  osionos's material dresses every Button in a gradient, so upstream painted none of them. The
+  read is now marked `data-glass-sampling` on the host, and the material sheet's rules step aside
+  for `[data-glass-ready], [data-glass-sampling]`: the engine reads the plain fill, and everyone
+  else sees the material's CSS body until the first glass frame.
+- **P2, no injected stylesheet** (`glass-layer.tsx`). Upstream's `GlassStyles` rendered
+  `GLASS_CSS` in a `<style href precedence>`; the component and its render in `GlassLayer` are
+  removed. The rules the glass relies on are in `src/app/styles/liquid-glass-controls.css`.
+- **P3, this app's defaults**: no change in these files. `GlassBody` passes `pull={false}`,
+  `swell={false}` and `optics={{ cursorLight: false, shadow: 0 }}`.
+- **P4, cohesion off** (`engine.ts`, `COHESION.on`). Upstream melts glass buttons that sit close
+  into one shape, for every button on the page; a row of osionos Buttons must stay separate.
+- **P5, one engine per page** (`engine.ts`, the `webglcontextlost` handler). The engine never
+  removes a listener or an observer. Upstream forgot the engine on a lost context, so the next
+  glass built a second one and added all of them again. Here a lost context leaves the engine
+  `null` for the life of the page: the controls keep their CSS bodies until a reload.
+- **P6, a press lights the glass only under darker text** (`glass-layer.tsx`, `pointerLight`).
+  Upstream mixes every glass towards white while it is held (`LIGHT` in `engine.ts`: by 0.30 on a
+  light page, 0.16 on a dark one). Under a label lighter than the fill that takes the label's
+  contrast away: a white label on a light-theme primary Button fell from 7.05:1 to 3.92:1 held
+  (measured from pictures), and the model puts it under 4.5:1 on 20 of the 23 light token sets.
+  The layer now compares the host's text colour with the fill it has just sampled and lets the
+  light in only when the text is the darker of the two. Under lighter text a press still deepens
+  the bevel.
+- `dom-snapshot.ts`: `let [a, b, c, d]` became `let [a, b]` and `const [, , c, d]`.
+
+## What it does not do here
+
+Only `GlassLayer` is used, through `GlassBody`, with `pull` and `swell` off (the library swells a
+glass by scaling its host), the cursor light off and no drop shadow. Clear glass over the page
+(`dom-snapshot.ts`) is vendored because the layer imports it; no osionos control asks for it yet.
+
+## Updating
+
+Copy the three files from a newer upstream commit, re-apply the changes above, run
+`tests/canvas/glass-kit.test.ts` and `tests/e2e/functional/glassButton.spec.mjs`, and change the
+commit named here and in each file's first line.
