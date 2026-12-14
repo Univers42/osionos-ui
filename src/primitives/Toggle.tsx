@@ -10,7 +10,13 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React, { useCallback } from "react";
+import React, { Suspense, useCallback } from "react";
+
+import { useGlassMayPaint } from "../glass/glassMaterial";
+
+// The Liquid Glass switch is its own chunk, fetched the first time a switch shows under the
+// material. A chunk that fails to load paints nothing, and the CSS switch stays (devil S-5).
+const GlassSwitchPaint = React.lazy(() => import("../glass/GlassSwitchPaint").catch(() => ({ default: () => null })));
 
 interface ToggleProps {
   checked: boolean;
@@ -35,6 +41,7 @@ export const Toggle: React.FC<ToggleProps> = ({
   describedBy,
 }) => {
   const metrics = SIZES[size];
+  const glass = useGlassMayPaint();
 
   const toggle = useCallback(() => {
     if (!disabled) onChange(!checked);
@@ -58,16 +65,24 @@ export const Toggle: React.FC<ToggleProps> = ({
       aria-label={label ?? "Toggle setting"}
       aria-describedby={describedBy}
       disabled={disabled}
-      className="relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-[var(--osio-dur-base)] ease-[var(--osio-ease-standard)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--osio-focus-ring-color)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--osio-bg-page)] disabled:cursor-not-allowed disabled:opacity-55"
+      className="relative isolate inline-flex shrink-0 items-center rounded-full bg-[var(--osio-toggle-track)] p-0.5 transition-colors duration-[var(--osio-dur-base)] ease-[var(--osio-ease-standard)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--osio-focus-ring-color)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--osio-bg-page)] disabled:cursor-not-allowed disabled:opacity-55"
       style={{
         width: metrics.trackWidth,
         height: metrics.trackHeight,
-        backgroundColor: checked ? "var(--osio-accent)" : "var(--osio-toggle-off-bg)",
-      }}
+        "--osio-toggle-track": checked ? "var(--osio-accent)" : "var(--osio-toggle-off-bg)",
+      } as React.CSSProperties}
       onClick={toggle}
       onKeyDown={handleKeyDown}
     >
+      {glass && (
+        <Suspense fallback={null}>
+          {/* Sets data-glass-painted on this button while its canvas shows this very switch; the
+              CSS track and knob give way only then (liquid-glass-controls.css). */}
+          <GlassSwitchPaint checked={checked} width={metrics.trackWidth} height={metrics.trackHeight} />
+        </Suspense>
+      )}
       <span
+        data-toggle-knob
         className="block rounded-full bg-[var(--osio-accent-fg)] shadow-[var(--osio-e1)] transition-transform duration-[var(--osio-dur-base)] ease-[var(--osio-ease-spring)]"
         style={{
           width: metrics.knob,
