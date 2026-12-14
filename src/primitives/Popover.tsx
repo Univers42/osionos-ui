@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { cx } from "../shared/classNames";
@@ -18,7 +18,7 @@ import { useEscapeKey } from "../hooks/useEscapeKey";
 import { followAnchor } from "../hooks/followAnchor";
 import { clampTriggerAlignedMenuPosition, clampTriggerSideMenuPosition } from "../hooks/viewportPosition";
 import { MEASURING_STYLE } from "../hooks/popoverMeasure";
-import { GlassPopupSlot, glassPopupSettled } from "../atoms/glassPopupSlot";
+import { useGlassPresence } from "../hooks/useGlassPresence";
 
 /**
  * Popover — thin portaled popover positioned against an anchor element.
@@ -59,22 +59,9 @@ export const Popover: React.FC<PopoverProps> = ({
   anchorRef, open, onClose, align = "start", side = "bottom", animateExit = false, glass = false, className, children,
 }) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
-  const [glassAnchor, setGlassAnchor] = useState<HTMLElement | null>(null);
-  const renderGlassPair = useContext(GlassPopupSlot);
-  const glassy = glass && renderGlassPair !== null;
   const [style, setStyle] = useState<React.CSSProperties>(MEASURING_STYLE);
-  // `shown` trails `open` by one exit animation when animateExit is set, or until the glass is back in.
-  const [shown, setShown] = useState(open);
-  if (open !== shown && (open || !(animateExit || glassy))) setShown(open);
-  const closing = shown && !open;
-
-  useEffect(() => {
-    if (!closing || !glassy || !panel) return undefined;
-    let live = true;
-    void glassPopupSettled(panel).then(() => { if (live) setShown(false); });
-    return () => { live = false; };
-  }, [closing, glassy, panel]);
+  // The panel stays in the DOM through its exit: animateExit's CSS, or the glass going back in.
+  const { shown, closing, glassy, finish, bind, glass: glassPair } = useGlassPresence(open, glass, animateExit);
 
   useEscapeKey(onClose, open);
 
@@ -120,18 +107,18 @@ export const Popover: React.FC<PopoverProps> = ({
     };
   }, [align, anchorRef, onClose, open, side]);
 
-  if (!(open || closing) || typeof document === "undefined") return null;
+  if (!shown || typeof document === "undefined") return null;
 
   return createPortal(
     <div
-      ref={(node) => { panelRef.current = node; setPanel(node); setGlassAnchor(anchorRef.current); }}
+      ref={(node) => { panelRef.current = node; bind(node, anchorRef.current); }}
       data-osio-popover=""
       data-glass-popup={glassy ? "" : undefined}
       data-open={glassy && open ? "" : undefined}
       data-ending-style={glassy && closing ? "" : undefined}
       style={style}
       onAnimationEnd={(event) => {
-        if (closing && !glassy && event.target === event.currentTarget) setShown(false);
+        if (closing && !glassy && event.target === event.currentTarget) finish();
       }}
       className={cx(
         "rounded-[var(--osio-overlay-radius)] border border-[var(--osio-overlay-border)] bg-[var(--osio-overlay-bg)] p-[var(--osio-overlay-padding)] shadow-[var(--osio-overlay-shadow)] outline-none",
@@ -142,7 +129,7 @@ export const Popover: React.FC<PopoverProps> = ({
         className,
       )}
     >
-      {glassy && panel && glassAnchor ? renderGlassPair({ anchor: glassAnchor, content: panel }) : null}
+      {glassPair}
       {children}
     </div>,
     document.body,

@@ -1,4 +1,4 @@
-// Vendored from github.com/Univers42/liquid-glass at 4fe6b2c (MIT, see ../LICENSE): src/components/liquid-glass/glass-popup.tsx. Changes: osionos P7, P8.
+// Vendored from github.com/Univers42/liquid-glass at 4fe6b2c (MIT, see ../LICENSE): src/components/liquid-glass/glass-popup.tsx. Changes: osionos P7, P8, P9.
 'use client'
 
 // GlassPopup — the gooey popup, as a building block. A surface (a select's list, a menu, a
@@ -75,7 +75,9 @@ const TINT = 0.6
  * 11% of the sharp page through and is a little heavier at the rim, what shows through 1.5 times
  * as vivid, and a bend that stays close to the edge.
  */
-const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
+// osionos P9: tint 0.82 / 0.78 and blur 16 (upstream: 0.6, 0.6, 10.25). App menus open over text, and
+// upstream's card let the words behind them read through the rows (pictures, K4-2).
+const CARD = { tint: 0.82, darkTint: 0.78, dark: [0, 0, 0] as Rgb, blur: 16, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
 /** Under a control painted in its own colour, the surface's tint covers this much. */
 const FILLED = 0.92
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
