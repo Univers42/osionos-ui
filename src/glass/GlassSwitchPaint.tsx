@@ -1,33 +1,38 @@
 // The Liquid Glass switch: Univers42/liquid-glass's Switch (controls/Switch.tsx, MIT, see
-// vendor/LICENSE) drawn inside osionos's own Toggle button. Toggle keeps the role, the aria,
-// the keyboard and the click; this only paints, on a canvas that overflows the button for the
-// lens's swell and shadow and takes no pointer. Loaded lazily, and only under the material.
+// vendor/LICENSE) drawn inside osionos's own Toggle button, with the library's shape, white knob,
+// numbers, drag and flick. Toggle keeps the role, the aria, the keyboard and the click; this
+// paints, on a canvas that overflows the button for the lens's swell and shadow and takes no
+// pointer, and follows a finger that drags the knob. Loaded lazily, and only under the material.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { subscribeAppearance } from "./glassMaterial";
 import { resolveColours } from "./resolveColour";
+import { attachSwitchDrag } from "./switchDrag";
+import { SWITCH } from "./switchShape";
 import { drawTrack, scaleOptics } from "./vendor/draw";
 import { PRESS, pressedLens, saturate, sliderOptics, stepSpring, type Spring } from "./vendor/physics";
 import { useGlassCanvas } from "./vendor/useGlassCanvas";
 
 export interface GlassSwitchPaintProps {
   checked: boolean;
+  /** Toggle's own toggle: a drag let go on the other side calls it once. */
+  onToggle: () => void;
   /** The button's own box in CSS px: the track fills it. */
   width: number;
   height: number;
 }
 
-// The library's design units: a 60-unit-tall track 137 long under a 51-unit frosted knob 81
-// wide. The track's length follows the button, and the knob's width follows the track, so the
-// switch keeps the library's proportions in osionos's box.
-const TRACK_H = 60;
-const LIBRARY = { trackW: 137, knobW: 81, knobH: 51 };
-const PAD = (TRACK_H - LIBRARY.knobH) / 2;
+// The track's length follows the button and the knob's width follows the track, so the switch
+// keeps the library's proportions whatever whole pixel the button rounded to.
+const PAD = (SWITCH.trackH - SWITCH.knobH) / 2;
 const LENS_SCALE = 1.55;
 const REFRACTION = 26;
 const KNOB_BOUNCE = 0.3;
-/** Room around the button for the swollen lens and its shadow, in CSS px. */
-const ROOM = { x: 7, top: 6, bottom: 14 };
+/** Room around the track for the swollen lens and its shadow, in the library's design units.
+ *  The library keeps 60/50/130; the lens at 1.55 overflows the track by 18 at an end and 10
+ *  above, and its shadow ends 51 below (measured on the library's own demo, held, light and
+ *  dark). Less room is less canvas: every switch holds three of them (devil S-17). */
+const ROOM = { x: 36, top: 18, bottom: 58 };
 /** Past this many on a page the rest keep the CSS switch: each glass one holds three canvases
  *  and two textures (devil S-17). */
 const MAX_GLASS = 40;
@@ -41,15 +46,18 @@ interface Colours {
   knobEdge: string;
 }
 
-// The CSS switch's own colours. The knob is --osio-accent-fg, not the library's white: a white
-// knob on a pale accent (Mono dark) measured 1.04:1, the accent's own foreground holds 4.5:1 on
-// every palette and shipped theme.
+// The CSS switch's own colours under the material: the off track is the theme's, the on track
+// and the library's white knob are --lg-switch-on and --lg-switch-knob, which
+// liquid-glass-controls.css derives from the accent so the knob reads 3:1 on every one. Without
+// that sheet they resolve to nothing and the CSS switch stays. Each goes through color-mix so the
+// browser hands back sRGB whatever syntax the sheet used.
+const srgb = (colour: string) => `color-mix(in srgb, ${colour} 100%, transparent)`;
 const COLOURS: Record<keyof Colours, string> = {
   track: "var(--osio-toggle-off-bg)",
-  accent: "var(--osio-accent)",
+  accent: srgb("var(--lg-switch-on)"),
   surface: "var(--osio-bg-surface)",
-  knob: "var(--osio-accent-fg)",
-  knobEdge: "color-mix(in srgb, var(--osio-accent-fg) 90%, black)",
+  knob: srgb("var(--lg-switch-knob)"),
+  knobEdge: srgb("var(--lg-switch-knob-edge)"),
 };
 
 function readColours(host: Element): Colours | null {
@@ -58,7 +66,7 @@ function readColours(host: Element): Colours | null {
   return hexes.every((hex) => hex) ? (Object.fromEntries(names.map((name, index) => [name, hexes[index]])) as unknown as Colours) : null;
 }
 
-export default function GlassSwitchPaint({ checked, width, height }: GlassSwitchPaintProps) {
+export default function GlassSwitchPaint({ checked, onToggle, width, height }: GlassSwitchPaintProps) {
   // Claimed in an effect, not a state initialiser: StrictMode runs an initialiser twice and
   // keeps one, which leaked a claim per mount; an effect's cleanup pairs with each run.
   const [slot, setSlot] = useState(false);
@@ -72,7 +80,7 @@ export default function GlassSwitchPaint({ checked, width, height }: GlassSwitch
     };
   }, []);
   if (!slot) return null;
-  return <GlassSwitchCanvas checked={checked} width={width} height={height} />;
+  return <GlassSwitchCanvas checked={checked} onToggle={onToggle} width={width} height={height} />;
 }
 
 type Painted = "on" | "off" | null;
@@ -90,21 +98,28 @@ function markPainted(button: Element | null | undefined, painted: Painted): void
   else button.removeAttribute("data-glass-painted");
 }
 
-function GlassSwitchCanvas({ checked, width, height }: GlassSwitchPaintProps) {
-  const unit = height / TRACK_H;
+function GlassSwitchCanvas({ checked, onToggle, width, height }: GlassSwitchPaintProps) {
+  const unit = height / SWITCH.trackH;
   const trackW = width / unit;
-  const knob = { w: (LIBRARY.knobW * trackW) / LIBRARY.trackW, h: LIBRARY.knobH };
+  const knob = { w: (SWITCH.knobW * trackW) / SWITCH.trackW, h: SWITCH.knobH };
   const travel = trackW - knob.w - PAD * 2;
-  const room = { x: ROOM.x / unit, top: ROOM.top / unit };
+  // Whole CSS pixels: a canvas placed on a fraction is snapped by the browser, and its track then
+  // sits a fraction off the button's box and bleeds into the focus ring (S-8).
+  const room = { x: Math.ceil(ROOM.x * unit), top: Math.ceil(ROOM.top * unit), bottom: Math.ceil(ROOM.bottom * unit) };
+  /** What the pointer handlers act on: they outlive a render. */
+  const live = useRef({ checked, onToggle });
+  useLayoutEffect(() => {
+    live.current = { checked, onToggle };
+  }, [checked, onToggle]);
   const colours = useRef<Colours | null>(null);
   const shown = useRef<Painted>(null);
   /** The state the last drawn picture shows (its knob rests, or travels, there). */
   const drawnFor = useRef(checked);
-  const sim = useRef({ pos: { x: checked ? 1 : 0, v: 0 } as Spring, press: { x: 0, v: 0 } as Spring, pressed: false });
+  const sim = useRef({ pos: { x: checked ? 1 : 0, v: 0 } as Spring, press: { x: 0, v: 0 } as Spring, pressed: false, dragPos: null as number | null });
 
   const { canvasRef, invalidate } = useGlassCanvas({
-    width: width + ROOM.x * 2,
-    height: height + ROOM.top + ROOM.bottom,
+    width: width + room.x * 2,
+    height: height + room.top + room.bottom,
     unit,
     cursorLight: false,
     onPainted(painted) {
@@ -115,15 +130,15 @@ function GlassSwitchCanvas({ checked, width, height }: GlassSwitchPaintProps) {
     },
     step(dt, reduced) {
       const s = sim.current;
-      const target = checked ? 1 : 0;
+      const target = s.dragPos ?? (checked ? 1 : 0);
       if (reduced) {
         s.pos = { x: target, v: 0 };
         s.press = { x: s.pressed ? 1 : 0, v: 0 };
         return false;
       }
       // The knob swells into the clear lens while it crosses the track, then settles.
-      const travelling = Math.abs(s.pos.x - target) > 0.08;
-      const a = stepSpring(s.pos, target, 15, 1 - KNOB_BOUNCE, dt);
+      const travelling = s.dragPos === null && Math.abs(s.pos.x - target) > 0.08;
+      const a = s.dragPos === null ? stepSpring(s.pos, target, 15, 1 - KNOB_BOUNCE, dt) : stepSpring(s.pos, target, 40, 1, dt);
       const b = stepSpring(s.press, s.pressed || travelling ? 1 : 0, PRESS.omega, PRESS.zeta, dt);
       return a || b;
     },
@@ -132,15 +147,15 @@ function GlassSwitchCanvas({ checked, width, height }: GlassSwitchPaintProps) {
       const s = sim.current;
       const c = colours.current;
       if (c) {
-        drawTrack(bg, { x: ROOM.x, y: ROOM.top + height / 2, length: width, height, fillEnd: ROOM.x + width, track: c.track, accent: c.accent, fillOpacity: saturate(s.pos.x) });
+        drawTrack(bg, { x: room.x, y: room.top + height / 2, length: width, height, fillEnd: room.x + width, track: c.track, accent: c.accent, fillOpacity: saturate(s.pos.x) });
       }
       const k = (knob.h * LENS_SCALE) / 120;
       const optics = { ...scaleOptics(sliderOptics, k), refraction: REFRACTION, cornerRadius: 999 };
       const lens = pressedLens(s.press.x, knob, { w: knob.w * LENS_SCALE, h: knob.h * LENS_SCALE }, 1, optics);
       return {
         ...lens,
-        x: room.x + PAD + knob.w / 2 + s.pos.x * travel,
-        y: room.top + TRACK_H / 2,
+        x: room.x / unit + PAD + knob.w / 2 + s.pos.x * travel,
+        y: room.top / unit + SWITCH.trackH / 2,
         stretchX: 1,
         stretchY: 1,
         shiftX: 0,
@@ -184,23 +199,26 @@ function GlassSwitchCanvas({ checked, width, height }: GlassSwitchPaintProps) {
     };
   }, [canvasRef, invalidate]);
 
-  // The press swells the lens; Toggle's own click still does the toggling.
+  // While no pointer holds the switch, the picture's knob rests at, or travels to, the end the
+  // mark names. While one drags it, the knob is where the finger put it (devil K-5).
+  const travelPx = travel * unit;
   useEffect(() => {
     const button = canvasRef.current?.parentElement;
-    if (!button) return undefined;
-    const press = (down: boolean) => () => {
-      sim.current.pressed = down;
-      invalidate();
-    };
-    const down = press(true);
-    const up = press(false);
-    button.addEventListener("pointerdown", down);
-    for (const type of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(type, up);
-    return () => {
-      button.removeEventListener("pointerdown", down);
-      for (const type of ["pointerup", "pointercancel", "pointerleave"]) button.removeEventListener(type, up);
-    };
-  }, [canvasRef, invalidate]);
+    if (!(button instanceof HTMLButtonElement)) return undefined;
+    return attachSwitchDrag(button, {
+      travel: travelPx,
+      isOn: () => live.current.checked,
+      toggle: () => live.current.onToggle(),
+      press(held) {
+        sim.current.pressed = held;
+        invalidate();
+      },
+      slide(position) {
+        sim.current.dragPos = position;
+        invalidate();
+      },
+    });
+  }, [canvasRef, invalidate, travelPx]);
 
   // Under the button's own focus outline (global.css :focus-visible): Toggle is a stacking
   // context, so a canvas at z-index -1 paints above its background and below its outline. As a
@@ -211,7 +229,7 @@ function GlassSwitchCanvas({ checked, width, height }: GlassSwitchPaintProps) {
       aria-hidden="true"
       data-glass-switch
       className="pointer-events-none absolute -z-1"
-      style={{ left: -ROOM.x, top: -ROOM.top, width: width + ROOM.x * 2, height: height + ROOM.top + ROOM.bottom }}
+      style={{ left: -room.x, top: -room.top, width: width + room.x * 2, height: height + room.top + room.bottom }}
     />
   );
 }
