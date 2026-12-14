@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { cx } from "../shared/classNames";
@@ -18,6 +18,7 @@ import { useEscapeKey } from "../hooks/useEscapeKey";
 import { followAnchor } from "../hooks/followAnchor";
 import { clampTriggerAlignedMenuPosition, clampTriggerSideMenuPosition } from "../hooks/viewportPosition";
 import { MEASURING_STYLE } from "../hooks/popoverMeasure";
+import { GlassPopupSlot, glassPopupSettled } from "../atoms/glassPopupSlot";
 
 /**
  * Popover — thin portaled popover positioned against an anchor element.
@@ -28,6 +29,7 @@ import { MEASURING_STYLE } from "../hooks/popoverMeasure";
  *   align?: "start" | "end"                    (default "start")
  *   side?: "bottom" | "right"                  (default "bottom"); right grows from the anchor's corner
  *   animateExit?: boolean                      plays the entrance backwards before unmounting
+ *   glass?: boolean                            the library's popup glass, when the app hands one (glass kit 4)
  *   className?: string
  *   children: React.ReactNode
  * Surface chrome matches Menu: the overlay surface tokens.
@@ -41,6 +43,8 @@ export interface PopoverProps {
   side?: "bottom" | "right";
   /** Keep the panel mounted while it plays its entrance backwards into the anchor. */
   animateExit?: boolean;
+  /** Swell out of the anchor as one body of the liquid-glass library's glass, when the app hands one (GlassPopupSlot). */
+  glass?: boolean;
   className?: string;
   children: React.ReactNode;
 }
@@ -52,14 +56,25 @@ const MAX_HEIGHT_VAR = "--osio-popover-max-h" as string;
 const contentMaxHeight = (panelMaxHeight: number) => `calc(${panelMaxHeight}px - 2 * var(--osio-overlay-padding, 0px) - 2px)`;
 
 export const Popover: React.FC<PopoverProps> = ({
-  anchorRef, open, onClose, align = "start", side = "bottom", animateExit = false, className, children,
+  anchorRef, open, onClose, align = "start", side = "bottom", animateExit = false, glass = false, className, children,
 }) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const [glassAnchor, setGlassAnchor] = useState<HTMLElement | null>(null);
+  const renderGlassPair = useContext(GlassPopupSlot);
+  const glassy = glass && renderGlassPair !== null;
   const [style, setStyle] = useState<React.CSSProperties>(MEASURING_STYLE);
-  // `shown` trails `open` by one exit animation when animateExit is set.
+  // `shown` trails `open` by one exit animation when animateExit is set, or until the glass is back in.
   const [shown, setShown] = useState(open);
-  if (open !== shown && (open || !animateExit)) setShown(open);
+  if (open !== shown && (open || !(animateExit || glassy))) setShown(open);
   const closing = shown && !open;
+
+  useEffect(() => {
+    if (!closing || !glassy || !panel) return undefined;
+    let live = true;
+    void glassPopupSettled(panel).then(() => { if (live) setShown(false); });
+    return () => { live = false; };
+  }, [closing, glassy, panel]);
 
   useEscapeKey(onClose, open);
 
@@ -109,20 +124,25 @@ export const Popover: React.FC<PopoverProps> = ({
 
   return createPortal(
     <div
-      ref={panelRef}
+      ref={(node) => { panelRef.current = node; setPanel(node); setGlassAnchor(anchorRef.current); }}
       data-osio-popover=""
+      data-glass-popup={glassy ? "" : undefined}
+      data-open={glassy && open ? "" : undefined}
+      data-ending-style={glassy && closing ? "" : undefined}
       style={style}
       onAnimationEnd={(event) => {
-        if (closing && event.target === event.currentTarget) setShown(false);
+        if (closing && !glassy && event.target === event.currentTarget) setShown(false);
       }}
       className={cx(
         "rounded-[var(--osio-overlay-radius)] border border-[var(--osio-overlay-border)] bg-[var(--osio-overlay-bg)] p-[var(--osio-overlay-padding)] shadow-[var(--osio-overlay-shadow)] outline-none",
-        closing
-          ? "pointer-events-none animate-[osio-pop-out_var(--osio-dur-fast)_var(--osio-ease-standard)_both]"
-          : "animate-[osio-pop-in_var(--osio-dur-fast)_var(--osio-ease-emphasized)]",
+        closing && "pointer-events-none",
+        !glassy && (closing
+          ? "animate-[osio-pop-out_var(--osio-dur-fast)_var(--osio-ease-standard)_both]"
+          : "animate-[osio-pop-in_var(--osio-dur-fast)_var(--osio-ease-emphasized)]"),
         className,
       )}
     >
+      {glassy && panel && glassAnchor ? renderGlassPair({ anchor: glassAnchor, content: panel }) : null}
       {children}
     </div>,
     document.body,

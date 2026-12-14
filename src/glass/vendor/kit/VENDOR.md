@@ -11,6 +11,7 @@ each keeps one WebGL2 context for the whole page.
 | `engine.ts` | `engine.ts` | P4, P5 |
 | `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
 | `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
+| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8; two comma statements written as blocks for `no-unused-expressions` |
 
 Every file also starts with one line naming this origin. Upstream's `glass-lens.tsx` (segmented
 controls) is not copied: nothing here uses it.
@@ -45,6 +46,16 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
   The layer now compares the host's text colour with the fill it has just sampled and lets the
   light in only when the text is the darker of the two. Under lighter text a press still deepens
   the bevel.
+- **P7, the popup injects no stylesheet** (`glass-popup.tsx`; ruling "glass kit 4", G4-3/G4-4).
+  Upstream's `GlassStyles` and the `<style href precedence>` that `GlassPopupAnchor` rendered are
+  gone, with the `LETTER` timings; their CSS, expanded, is `src/app/styles/liquid-glass-popup.css`,
+  whose frosted fallback (`data-glass-off`) takes the app's overlay tokens.
+- **P8, the jolt after an open rests sooner** (`glass-popup.tsx`, `thrown` and the two recoil
+  rest checks). Upstream steps the jolt in 1/128 and rests it below 0.006: on the app's popover it
+  drew 171 frames in the 5 s after an open, 129 of them after the first second, a tail no one
+  sees. P8 steps it in 1/32 (a tenth of a pixel) and rests it below half a step: 111 frames, 69
+  after the first second, ~2 per 250 ms after 1.5 s, and none after ~4.4 s (pinned by
+  `tests/e2e/functional/glassPopover.spec.mjs`).
 - `dom-snapshot.ts`: `let [a, b, c, d]` became `let [a, b]` and `const [, , c, d]`.
 
 ## What it does not do here
