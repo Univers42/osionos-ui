@@ -8,7 +8,7 @@ each keeps one WebGL2 context for the whole page.
 
 | file | upstream path (`src/components/liquid-glass/`) | changed |
 |---|---|---|
-| `engine.ts` | `engine.ts` | P4, P5 |
+| `engine.ts` | `engine.ts` | P4, P5, P11 |
 | `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
 | `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
 | `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10; two comma statements written as blocks for `no-unused-expressions` |
@@ -65,6 +65,10 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
   (2026-12-15): a `grow` popup, or one asking `keys: 'play'` (the launcher, which now swells out
   of the header pill like the library's Select), moves on a key. Menus and Dropdown still snap.
   Reduced motion still snaps.
+- **P11, typing comes first** (`engine.ts`, `frame`). A frame in which text was typed (an `input`
+  event) draws no glass; the next one does, and never two in a row. On software GL a glass frame
+  is a 55-80 ms task, and a key echoed behind one read 140 ms against 15 ms for the CSS look
+  (launcher perf spec, G4-18i-2, 2026-12-15). On a GPU it costs the glass one frame of lag.
 - `dom-snapshot.ts`: `let [a, b, c, d]` became `let [a, b]` and `const [, , c, d]`.
 
 ## What it does not do here

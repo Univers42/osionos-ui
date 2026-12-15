@@ -3097,10 +3097,24 @@ function createEngine(): GlassEngine | null {
   }
 
   let raf = 0
+  // osionos P11: a frame that echoes typed text is the page's; the glass draws on the next one.
+  // On software GL a glass frame is a 55-80 ms task, and an echo behind it read 140 ms (G4-18i-2,
+  // launcher, 2026-12-15). Never two frames running: typing at frame rate still moves the glass.
+  let typed = false
+  let yielded = false
   let last = 0
   const frame = (now: number) => {
     raf = 0
     if (dead) return
+    if (typed && !yielded) {
+      typed = false
+      yielded = true
+      last = now
+      raf = requestAnimationFrame(frame)
+      return
+    }
+    typed = false
+    yielded = false
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const still = reduced.matches
@@ -3476,6 +3490,7 @@ function createEngine(): GlassEngine | null {
   }
   window.addEventListener('keydown', key, true)
   window.addEventListener('keyup', key, true)
+  window.addEventListener('input', () => { typed = true }, { passive: true, capture: true })
   window.addEventListener(
     'focusout',
     () => {
