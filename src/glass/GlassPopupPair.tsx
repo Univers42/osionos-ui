@@ -9,8 +9,8 @@ import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from "./vendor/kit
  * into the control and the surface's into the panel, so the app keeps its own panel, keys,
  * focus and ARIA and the library brings the material (glass kit 4, K4-0).
  */
-export default function GlassPopupPair({ anchor, content, opening = "stretch" }: GlassPopupPairProps): ReactElement | null {
-  const popup = useGlassPopup({ opening });
+export default function GlassPopupPair({ anchor, content, opening = "stretch", keys = "snap" }: GlassPopupPairProps): ReactElement | null {
+  const popup = useGlassPopup({ opening, keys });
   return (
     <>
       {createPortal(<GlassPopupAnchor popup={popup} />, anchor)}

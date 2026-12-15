@@ -59,10 +59,12 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
 - **P9, a denser card** (`glass-popup.tsx`, `CARD`). Upstream's card is 60 % tint over a 10.25
   blur: the title bar's File menu, open over the sidebar, let the words under it read through its
   rows (pictures, K4-2). The app's card is 82 % (78 % dark) over a 16 blur.
-- **P10, a growing popup moves on a key too** (`glass-popup.tsx`, the anchor's `step`). Upstream
-  snaps every popup opened or shut from the keyboard. The launcher grows out of the header pill
-  (K4-1b) and the owner asked that ⌘K and Escape show that motion too (2026-12-15); stretch
-  popups (menus, Dropdown) still snap on a key. Reduced motion still snaps.
+- **P10, a growing popup moves on a key too** (`glass-popup.tsx`, the anchor's `step`, and a
+  `keys: 'snap' | 'play'` option on `useGlassPopup`). Upstream snaps every popup opened or shut
+  from the keyboard. The owner asked that ⌘K and Escape show the launcher's motion too
+  (2026-12-15): a `grow` popup, or one asking `keys: 'play'` (the launcher, which now swells out
+  of the header pill like the library's Select), moves on a key. Menus and Dropdown still snap.
+  Reduced motion still snaps.
 - `dom-snapshot.ts`: `let [a, b, c, d]` became `let [a, b]` and `const [, , c, d]`.
 
 ## What it does not do here

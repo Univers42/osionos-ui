@@ -202,7 +202,7 @@ type Page = {
 const newPage = (): Page => ({ canvas: document.createElement('canvas'), ctx: null, key: '', at: 0, stale: true, fill: '', size: '', left: 0, top: 0, sx: 0, sy: 0, pinned: [], rigid: false, scrolled: false, timer: 0 })
 
 /** The shared physics and shape of one popup: the anchor's canvas and the surface's both draw it. */
-function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom) {
+function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom, keysPlay = false) {
   /** Its own tempo (the `tempo` prop), if it has one; else the page's (see GlassTempo in engine.ts). */
   let tempo: GlassTempo | undefined
   const quick = () => tempoOf(tempo) === 'quick'
@@ -1271,9 +1271,10 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       step: (dt, still) => {
         // Turned by a key: this one frame takes the still path, which puts everything where it ends.
         const now = isOpen()
-        // osionos P10: a popup that grows out of its control (the launcher) moves on a key too
-        // (upstream: every popup snaps on a key). The owner asked for no zero-transition there.
-        const snap = still || (now !== wasOpen && byKey && !grows)
+        // osionos P10: a popup that grows out of its control, or that asks for it (`keys: 'play'`,
+        // the launcher), moves on a key too (upstream: every popup snaps on a key). The owner asked
+        // for no zero-transition there.
+        const snap = still || (now !== wasOpen && byKey && !grows && !keysPlay)
         wasOpen = now
         // The popup first: the control's swell reads where it has got to.
         const morphing = advance(dt, snap)
@@ -1733,8 +1734,8 @@ export function GlassPopupText({ children, delay = 0, className }: { children: s
 export const spellLabel = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' && child.trim() ? <GlassPopupText>{child}</GlassPopupText> : child))
 
 /** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). */
-export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo } = {}): GlassPopup {
-  const popup = useMemo(() => createMorph(matchWidth, opening, from), [matchWidth, opening, from])
+export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo, keys = 'snap' }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo; keys?: 'snap' | 'play' } = {}): GlassPopup {
+  const popup = useMemo(() => createMorph(matchWidth, opening, from, keys === 'play'), [matchWidth, opening, from, keys])
   // (Read on every frame: a change takes effect at once, with nothing made again.)
   popup.setTempo(tempo)
   return popup

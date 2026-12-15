@@ -12,8 +12,11 @@
 
 import React, { useEffect, useId, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import type { GlassPopupPairProps } from "../atoms/glassPopupSlot";
 import { useGlassPresence } from "../hooks/useGlassPresence";
 import { modalOverlayClass, modalPanelClass, type ModalPlacement } from "./modalLayout";
+
+const GROW: Pick<GlassPopupPairProps, "opening"> = { opening: "grow" };
 
 interface ModalProps {
   open: boolean;
@@ -32,6 +35,8 @@ interface ModalProps {
    * back into the control: hidden, inert and no longer modal from the first frame of the close.
    */
   glassAnchor?: HTMLElement | null;
+  /** How the glass leaves `glassAnchor`. Default: the control grows into the dialog, and a key plays it too. */
+  glassMotion?: Pick<GlassPopupPairProps, "opening" | "keys">;
   children: React.ReactNode;
 }
 
@@ -78,10 +83,11 @@ export const Modal: React.FC<ModalProps> = ({
   placement = "center",
   panelClassName,
   glassAnchor,
+  glassMotion = GROW,
   children,
 }) => {
   // Focus, the trap, Escape and the scroll lock follow `open`, so all of them end as the close starts (G4-13).
-  const { shown, closing, glassy, bind, glass } = useGlassPresence(open, Boolean(glassAnchor), false, "grow");
+  const { shown, closing, glassy, bind, glass } = useGlassPresence(open, Boolean(glassAnchor), false, glassMotion);
   const titleId = useId();
   const descriptionId = useId();
   const modalId = useMemo(() => crypto.randomUUID(), []);
