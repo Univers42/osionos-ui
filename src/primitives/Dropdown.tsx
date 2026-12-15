@@ -164,11 +164,13 @@ export function Dropdown<T extends string>({
       return box ? `${box.left},${box.top},${box.right},${box.bottom},${innerWidth},${innerHeight}` : null;
     }, updatePosition);
 
-    document.addEventListener("pointerdown", handlePointerDown);
+    // Capture: page content (blocks, the canvas) stops pointerdown propagation, so a bubble
+    // listener never hears a press on it and the list would stay open (owner report 2026-12-15).
+    document.addEventListener("pointerdown", handlePointerDown, true);
     document.addEventListener("scroll", handleScroll, true);
     return () => {
       cancelAnimationFrame(frame);
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
       document.removeEventListener("scroll", handleScroll, true);
       stopFollowing();
     };

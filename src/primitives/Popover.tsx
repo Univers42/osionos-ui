@@ -100,10 +100,12 @@ export const Popover: React.FC<PopoverProps> = ({
       if (panelRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
       onClose();
     };
-    document.addEventListener("pointerdown", onPointerDown);
+    // Capture: page content (blocks, the canvas) stops pointerdown propagation, so a bubble
+    // listener never hears a press on it and the panel would stay open (owner report 2026-12-15).
+    document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
       stopFollowing();
-      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown, true);
     };
   }, [align, anchorRef, onClose, open, side]);
 
