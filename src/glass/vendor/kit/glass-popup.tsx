@@ -816,14 +816,16 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     }
     // While the glass is still round, the list's corners would stick out of it and be cut: the
     // list shrinks a little more, as much as its box needs to lie inside the rounded glass.
-    const fit = fitIn(m, (l.L + l.W / 2 - (s.c.left + s.c.width / 2)) * m.zoomX, (l.T + l.H / 2 - (s.c.top + s.c.height / 2)) * m.zoomY, (l.W / 2) * m.zoomX, (l.H / 2) * m.zoomY)
-    const kx = m.zoomX * fit
-    const ky = m.zoomY * fit
+    // osionos P12: a list marked data-glass-still stays where it ends and is only cut to the glass.
+    const still = !!list && 'glassStill' in list.dataset
+    const fit = still ? 1 : fitIn(m, (l.L + l.W / 2 - (s.c.left + s.c.width / 2)) * m.zoomX, (l.T + l.H / 2 - (s.c.top + s.c.height / 2)) * m.zoomY, (l.W / 2) * m.zoomX, (l.H / 2) * m.zoomY)
+    const kx = still ? 1 : m.zoomX * fit
+    const ky = still ? 1 : m.zoomY * fit
     const lx = l.L + l.W / 2
     const ly = l.T + l.H / 2
     // Where the list's middle is on the glass, and from there the glass's box in the list's own space (before its zoom).
-    const x = m.cx + (lx - (s.c.left + s.c.width / 2)) * kx
-    const y = m.cy + (ly - (s.c.top + s.c.height / 2)) * ky
+    const x = still ? lx : m.cx + (lx - (s.c.left + s.c.width / 2)) * kx
+    const y = still ? ly : m.cy + (ly - (s.c.top + s.c.height / 2)) * ky
     const inset = [l.H / 2 + (m.cy - m.hy - y) / ky, l.W / 2 - (m.cx + m.hx - x) / kx, l.H / 2 - (m.cy + m.hy - y) / ky, l.W / 2 + (m.cx - m.hx - x) / kx]
     const soft = MORPH.contentBlur * (1 - smooth(0, 1, clamp(calm.x)))
     set(list, '--glass-ride-x', `${(x - lx).toFixed(2)}px`, '')

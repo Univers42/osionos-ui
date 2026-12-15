@@ -11,7 +11,7 @@ each keeps one WebGL2 context for the whole page.
 | `engine.ts` | `engine.ts` | P4, P5, P11 |
 | `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
 | `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
-| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10; two comma statements written as blocks for `no-unused-expressions` |
+| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12; two comma statements written as blocks for `no-unused-expressions` |
 
 Every file also starts with one line naming this origin. Upstream's `glass-lens.tsx` (segmented
 controls) is not copied: nothing here uses it.
@@ -70,6 +70,11 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
   is a 55-80 ms task, and a key echoed behind one read 140 ms against 15 ms for the CSS look
   (launcher perf spec, G4-18i-2, 2026-12-15). On a GPU it costs the glass one frame of lag.
 - `dom-snapshot.ts`: `let [a, b, c, d]` became `let [a, b]` and `const [, , c, d]`.
+
+- **P12, a still list** (`glass-popup.tsx`, the morph's list ride). A list marked `data-glass-still`
+  is not zoomed or carried with the morphing glass: it stays where it ends and is only cut to the
+  glass, so the expanding glass uncovers it. The launcher needs it: its input row stays on the pill,
+  and a list riding up from the pill would slide over it.
 
 ## What it does not do here
 

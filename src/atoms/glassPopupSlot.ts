@@ -5,8 +5,8 @@ export interface GlassPopupPairProps {
   anchor: HTMLElement;
   /** The panel. It carries data-open while open and data-ending-style while it closes. */
   content: HTMLElement;
-  /** `stretch`: the panel swells out of the control and holds on by a neck that snaps. `grow`: the control's glass grows into the panel. */
-  opening?: "stretch" | "grow";
+  /** `stretch`: the panel swells out of the control and holds on by a neck that snaps. `grow`: the control's glass grows into the panel. `morph`: the control itself becomes the panel (the launcher). */
+  opening?: "stretch" | "grow" | "morph";
   /** `snap` (the library's default): opened or shut by a key, it is there or gone at once. `play`: a key plays the motion too. */
   keys?: "snap" | "play";
 }
