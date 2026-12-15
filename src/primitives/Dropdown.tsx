@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 
 import { followAnchor } from "../hooks/followAnchor";
+import { useGlassPresence } from "../hooks/useGlassPresence";
 import { floatingBoundary } from "../hooks/viewportPosition";
 import { menuPlacement, showsValue, triggerMoved, type MenuWidth } from "./dropdownLayout";
 import { TRIGGER_BASE, TRIGGER_VARIANT } from "./dropdownStyles";
@@ -74,6 +75,10 @@ export function Dropdown<T extends string>({
   const selectedOption = options[selectedIndex];
   // An option whose value is "" means "nothing chosen" and shows the placeholder, muted.
   const hasValue = showsValue(selectedOption);
+  // The list swells out of its trigger in the liquid-glass library's popup when the app gives it
+  // (glass kit 4, K4-3), and stays in the DOM, hidden and inert, while the glass takes it back.
+  const { shown, closing, glassy, bind, glass } = useGlassPresence(open, true);
+  const { maxHeight, ...panelPlacement } = menuStyle;
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -241,40 +246,49 @@ export function Dropdown<T extends string>({
         </span>
         <ChevronDown size={14} className="shrink-0 text-[var(--osio-fg-muted)]" />
       </button>
-      {open && typeof document !== "undefined" ? createPortal(
+      {shown && typeof document !== "undefined" ? createPortal(
+        // The listbox holds the chrome and the glass; the rows scroll in a box inside it, so the
+        // glass can reach past its edge (the library's popup is overflow: visible).
         <div // NOSONAR - ARIA listbox is required for the custom portaled dropdown menu.
-          ref={menuRef}
-          id={listboxId}
-          role="listbox"
+          ref={(node) => { menuRef.current = node; bind(node, triggerRef.current); }}
+          id={closing ? undefined : listboxId}
+          role={closing ? undefined : "listbox"}
           tabIndex={-1}
-          className="overflow-y-auto rounded-[var(--osio-overlay-radius)] border border-[var(--osio-overlay-border)] bg-[var(--osio-overlay-bg)] p-[var(--osio-overlay-padding)] shadow-[var(--osio-overlay-shadow)] outline-none animate-[osio-pop-in_var(--osio-dur-fast)_var(--osio-ease-emphasized)]"
-          style={menuStyle}
           onKeyDown={handleMenuKeyDown}
-          // The list is portaled to <body>, outside any menu this dropdown sits
-          // in, so a parent's document-level mousedown "click outside" handler
-          // would close that menu — and unmount this list — before the option's
-          // click lands.
+          aria-hidden={closing || undefined}
+          inert={closing || undefined}
+          data-glass-popup={glassy ? "" : undefined}
+          data-open={glassy && open ? "" : undefined}
+          data-ending-style={glassy && closing ? "" : undefined}
+          className={`flex flex-col rounded-[var(--osio-overlay-radius)] border border-[var(--osio-overlay-border)] bg-[var(--osio-overlay-bg)] p-[var(--osio-overlay-padding)] shadow-[var(--osio-overlay-shadow)] outline-none${glassy ? "" : " animate-[osio-pop-in_var(--osio-dur-fast)_var(--osio-ease-emphasized)]"}${closing ? " pointer-events-none" : ""}`}
+          style={{ ...panelPlacement, maxHeight }}
+          // Portaled to <body>: a parent menu's document mousedown "click outside" would close it,
+          // and unmount this list, before the option's click lands.
           onMouseDown={(event) => event.stopPropagation()}
         >
-          {options.map((option, index) => (
-            <button
-              key={option.value}
-              ref={(node) => { optionRefs.current[index] = node; }}
-              type="button"
-              role="option"
-              aria-selected={option.value === value}
-              disabled={option.disabled}
-              className="flex w-full items-start gap-2 rounded-[var(--osio-control-radius)] px-3 py-2 text-left text-sm text-[var(--osio-fg-default)] outline-none transition-colors duration-[var(--osio-dur-fast)] ease-[var(--osio-ease-standard)] hover:bg-[var(--osio-control-bg-hover)] focus-visible:bg-[var(--osio-control-bg-hover)] aria-selected:bg-[var(--osio-bg-muted)] aria-selected:text-[var(--osio-fg-strong)] disabled:cursor-not-allowed disabled:text-[var(--osio-fg-subtle)] disabled:hover:bg-transparent"
-              onClick={() => choose(index)}
-            >
-              {option.icon ? <span className="mt-0.5 shrink-0 text-[var(--osio-fg-muted)]">{option.icon}</span> : null}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{option.label}</span>
-                {option.description ? <span className="mt-0.5 block text-xs text-[var(--osio-fg-muted)]">{option.description}</span> : null}
-              </span>
-              {option.value === value ? <Check size={14} className="mt-0.5 shrink-0 text-[var(--osio-accent)]" /> : null}
-            </button>
-          ))}
+          {glass}
+          <div data-glass-list="" className="min-h-0 flex-1 overflow-y-auto">
+            {options.map((option, index) => (
+              <button
+                key={option.value}
+                ref={(node) => { optionRefs.current[index] = node; }}
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                disabled={option.disabled}
+                className="flex w-full items-start gap-2 rounded-[var(--osio-control-radius)] px-3 py-2 text-left text-sm text-[var(--osio-fg-default)] outline-none transition-colors duration-[var(--osio-dur-fast)] ease-[var(--osio-ease-standard)] hover:bg-[var(--osio-control-bg-hover)] focus-visible:bg-[var(--osio-control-bg-hover)] aria-selected:bg-[var(--osio-bg-muted)] aria-selected:text-[var(--osio-fg-strong)] disabled:cursor-not-allowed disabled:text-[var(--osio-fg-subtle)] disabled:hover:bg-transparent"
+                style={{ "--glass-i": Math.min(index, 8) } as React.CSSProperties}
+                onClick={() => choose(index)}
+              >
+                {option.icon ? <span className="mt-0.5 shrink-0 text-[var(--osio-fg-muted)]">{option.icon}</span> : null}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{option.label}</span>
+                  {option.description ? <span className="mt-0.5 block text-xs text-[var(--osio-fg-muted)]">{option.description}</span> : null}
+                </span>
+                {option.value === value ? <Check size={14} className="mt-0.5 shrink-0 text-[var(--osio-accent)]" /> : null}
+              </button>
+            ))}
+          </div>
         </div>,
         document.body,
       ) : null}
