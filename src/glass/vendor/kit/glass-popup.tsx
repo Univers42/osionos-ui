@@ -1,4 +1,4 @@
-// Vendored from github.com/Univers42/liquid-glass at 4fe6b2c (MIT, see ../LICENSE): src/components/liquid-glass/glass-popup.tsx. Changes: osionos P7, P8, P9.
+// Vendored from github.com/Univers42/liquid-glass at 4fe6b2c (MIT, see ../LICENSE): src/components/liquid-glass/glass-popup.tsx. Changes: osionos P7, P8, P9, P10.
 'use client'
 
 // GlassPopup — the gooey popup, as a building block. A surface (a select's list, a menu, a
@@ -1271,7 +1271,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       step: (dt, still) => {
         // Turned by a key: this one frame takes the still path, which puts everything where it ends.
         const now = isOpen()
-        const snap = still || (now !== wasOpen && byKey)
+        // osionos P10: a popup that grows out of its control (the launcher) moves on a key too
+        // (upstream: every popup snaps on a key). The owner asked for no zero-transition there.
+        const snap = still || (now !== wasOpen && byKey && !grows)
         wasOpen = now
         // The popup first: the control's swell reads where it has got to.
         const morphing = advance(dt, snap)
