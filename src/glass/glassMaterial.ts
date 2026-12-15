@@ -57,6 +57,17 @@ export function useGlassControlsRefract(): boolean {
   return useSyncExternalStore(subscribeAppearance, glassControlsRefract, () => false);
 }
 
+/** Reduced motion, the app's choice or the OS's: a popup keeps its CSS panel (G4-7a-1). */
+export function glassMotionReduced(): boolean {
+  if (typeof window === "undefined") return true;
+  const { motion } = document.documentElement.dataset;
+  return motion === "reduce" || (motion !== "full" && window.matchMedia(REDUCED_MOTION).matches);
+}
+
+export function useGlassMotionReduced(): boolean {
+  return useSyncExternalStore(subscribeAppearance, glassMotionReduced, () => true);
+}
+
 /** A held glass may not grow past its own row: reduced motion (the app's choice or the OS's), and
  *  the desktop files edition, where anything painted over a files frame makes it refuse edits
  *  (ruling "glass kit 3", G3-19). */
