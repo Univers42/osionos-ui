@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { GlassPopupSlot, glassPopupSettled } from "../atoms/glassPopupSlot";
+import { GlassPopupSlot, glassPopupSettled, type GlassPopupPairProps } from "../atoms/glassPopupSlot";
 
 export interface GlassPresence {
   /** The panel is in the DOM: open, or closing while its exit plays. */
@@ -20,7 +20,7 @@ export interface GlassPresence {
  * Keeps a panel mounted through its exit: one CSS animation when `cssExit` is set, or the glass
  * going back into its control (glass kit 4, G4-5). A panel with neither leaves at once.
  */
-export function useGlassPresence(open: boolean, wantsGlass: boolean, cssExit = false): GlassPresence {
+export function useGlassPresence(open: boolean, wantsGlass: boolean, cssExit = false, opening?: GlassPopupPairProps["opening"]): GlassPresence {
   const renderPair = useContext(GlassPopupSlot);
   const glassy = wantsGlass && renderPair !== null;
   const [shown, setShown] = useState(open);
@@ -43,6 +43,6 @@ export function useGlassPresence(open: boolean, wantsGlass: boolean, cssExit = f
     setPanel(next);
     setAnchor(control);
   }, []);
-  const glass = glassy && panel && anchor ? renderPair({ anchor, content: panel }) : null;
+  const glass = glassy && panel && anchor ? renderPair({ anchor, content: panel, opening }) : null;
   return { shown, closing, glassy, finish, bind, glass };
 }

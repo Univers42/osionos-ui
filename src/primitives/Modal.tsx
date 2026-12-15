@@ -12,6 +12,7 @@
 
 import React, { useEffect, useId, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useGlassPresence } from "../hooks/useGlassPresence";
 import { modalOverlayClass, modalPanelClass, type ModalPlacement } from "./modalLayout";
 
 interface ModalProps {
@@ -25,6 +26,12 @@ interface ModalProps {
   placement?: ModalPlacement;
   /** Opt-in. Replaces the size width and the entry animation; the overlay surface stays. */
   panelClassName?: string;
+  /**
+   * Opt-in. The control the dialog grows out of in the liquid-glass library's popup glass, when
+   * the app gives it (glass kit 4, K4-1b). The dialog then stays in the DOM while the glass goes
+   * back into the control: hidden, inert and no longer modal from the first frame of the close.
+   */
+  glassAnchor?: HTMLElement | null;
   children: React.ReactNode;
 }
 
@@ -70,8 +77,11 @@ export const Modal: React.FC<ModalProps> = ({
   initialFocusRef,
   placement = "center",
   panelClassName,
+  glassAnchor,
   children,
 }) => {
+  // Focus, the trap, Escape and the scroll lock follow `open`, so all of them end as the close starts (G4-13).
+  const { shown, closing, glassy, bind, glass } = useGlassPresence(open, Boolean(glassAnchor), false, "grow");
   const titleId = useId();
   const descriptionId = useId();
   const modalId = useMemo(() => crypto.randomUUID(), []);
@@ -135,7 +145,7 @@ export const Modal: React.FC<ModalProps> = ({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [modalId, onClose, open]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!shown || typeof document === "undefined") return null;
 
   return createPortal(
     <div
@@ -145,15 +155,21 @@ export const Modal: React.FC<ModalProps> = ({
       // dismisses the modal, which re-mounts those handlers mid-dispatch and is then
       // delivered to them. Outside-click handlers skip targets inside this marker.
       data-modal-overlay=""
-      className={modalOverlayClass(placement)}
+      data-closing={closing ? "" : undefined}
+      className={`${modalOverlayClass(placement)}${closing ? " pointer-events-none" : ""}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
       <div
-        ref={dialogRef}
+        ref={(node) => { dialogRef.current = node; bind(node, glassAnchor ?? null); }}
         role="dialog"
-        aria-modal="true"
+        aria-modal={closing ? undefined : "true"}
+        aria-hidden={closing || undefined}
+        inert={closing || undefined}
+        data-glass-popup={glassy ? "" : undefined}
+        data-open={glassy && open ? "" : undefined}
+        data-ending-style={glassy && closing ? "" : undefined}
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
@@ -162,6 +178,7 @@ export const Modal: React.FC<ModalProps> = ({
       >
         {title ? <h2 id={titleId} className="sr-only">{title}</h2> : null}
         {description ? <p id={descriptionId} className="sr-only">{description}</p> : null}
+        {glass}
         {children}
       </div>
     </div>,
