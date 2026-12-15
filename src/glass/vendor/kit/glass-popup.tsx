@@ -1512,11 +1512,19 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
           return null
         }
         const { a, c } = s
-        const L = Math.floor(Math.min(a.left, c.left) - PAD)
-        // A morphing surface is carried MORPH.drop px off its place on the way out: its canvas leaves room for that.
-        const carried = morphs ? way * MORPH.drop : 0
-        const T = Math.floor(Math.min(a.top, c.top) - PAD - Math.max(carried, 0))
-        const box = { L, T, W: Math.ceil(Math.max(a.right, c.right) + PAD - L), H: Math.ceil(Math.max(a.bottom, c.bottom) + PAD_BOTTOM + Math.max(-carried, 0) - T) }
+        // osionos P13: a morphing surface's canvas follows the glass's own shape, not the panel's full
+        // layout box. The panel stands at its final height from the first frame (its rows render with
+        // the keystroke that opens it), so sizing the canvas to the panel made the first expand frame
+        // render and upload a full-height texture before the glass had left the pill (launcher perf,
+        // G4-18i-1). The shape starts at the pill and grows, so the first frame stays pill-sized and
+        // the picture grows with the morph. Caveat: the picture is re-taken as the shape grows, so a
+        // morph costs several small snapshots instead of one big one; at rest the shape is the panel.
+        const reach = morphs && s.morph
+          ? { left: s.morph.cx - s.morph.hx, right: s.morph.cx + s.morph.hx, top: s.morph.cy - s.morph.hy, bottom: s.morph.cy + s.morph.hy }
+          : c
+        const L = Math.floor(Math.min(a.left, reach.left) - PAD)
+        const T = Math.floor(Math.min(a.top, reach.top) - PAD)
+        const box = { L, T, W: Math.ceil(Math.max(a.right, reach.right) + PAD - L), H: Math.ceil(Math.max(a.bottom, reach.bottom) + PAD_BOTTOM - T) }
         // Everything but the trigger's box, which its own canvas draws beneath the label.
         const x0 = s.seam.left - L
         const y0 = s.seam.top - T

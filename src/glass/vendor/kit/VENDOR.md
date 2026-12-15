@@ -11,7 +11,7 @@ each keeps one WebGL2 context for the whole page.
 | `engine.ts` | `engine.ts` | P4, P5, P11 |
 | `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
 | `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
-| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12; two comma statements written as blocks for `no-unused-expressions` |
+| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12, P13; two comma statements written as blocks for `no-unused-expressions` |
 
 Every file also starts with one line naming this origin. Upstream's `glass-lens.tsx` (segmented
 controls) is not copied: nothing here uses it.
@@ -75,6 +75,16 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
   is not zoomed or carried with the morphing glass: it stays where it ends and is only cut to the
   glass, so the expanding glass uncovers it. The launcher needs it: its input row stays on the pill,
   and a list riding up from the pill would slide over it.
+- **P13, a morphing canvas follows the glass, not the panel** (`glass-popup.tsx`, the panel lens
+  box). Upstream sizes the surface's canvas to the union of the control and the panel's layout box.
+  The one-bar launcher's panel stands at its final height from the first frame (its rows render with
+  the keystroke that expands it), so the first expand frame rendered and uploaded a full-height
+  (≈633×753) texture before the glass had left the pill: open p95 read 163 ms against 117 ms for the
+  old click-open, whose empty-query panel was short (launcher perf, G4-18i-1, 2026-12-15). For a
+  morph the box now follows the glass's own shape — pill-sized on the first frame, growing with the
+  morph — so the first painted frame is cheap (open p95 ≈ 88 ms) and the picture is re-taken as the
+  shape grows. At rest the shape is the panel, so the settled canvas is unchanged. Only `morph`
+  (the launcher) is affected; `stretch` and `grow` keep the panel-sized box.
 
 ## What it does not do here
 

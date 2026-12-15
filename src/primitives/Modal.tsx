@@ -20,6 +20,8 @@ const GROW: Pick<GlassPopupPairProps, "opening"> = { opening: "grow" };
 
 interface ModalProps {
   open: boolean;
+  /** Keep the focused dialog mounted at its anchor while its glass retracts or waits to open. */
+  collapsed?: boolean;
   onClose: () => void;
   title?: string;
   description?: string;
@@ -29,6 +31,8 @@ interface ModalProps {
   placement?: ModalPlacement;
   /** Opt-in. Replaces the size width and the entry animation; the overlay surface stays. */
   panelClassName?: string;
+  /** Expose the theme's surface for inheritance even when the popup glass clears the panel's own chrome. */
+  surfaceClassName?: string;
   /**
    * Opt-in. The control the dialog grows out of in the liquid-glass library's popup glass, when
    * the app gives it (glass kit 4, K4-1b). The dialog then stays in the DOM while the glass goes
@@ -75,6 +79,7 @@ function unlockBodyScroll() {
 
 export const Modal: React.FC<ModalProps> = ({
   open,
+  collapsed,
   onClose,
   title,
   description,
@@ -82,12 +87,14 @@ export const Modal: React.FC<ModalProps> = ({
   initialFocusRef,
   placement = "center",
   panelClassName,
+  surfaceClassName,
   glassAnchor,
   glassMotion = GROW,
   children,
 }) => {
   // Focus, the trap, Escape and the scroll lock follow `open`, so all of them end as the close starts (G4-13).
-  const { shown, closing, glassy, bind, glass } = useGlassPresence(open, Boolean(glassAnchor), false, glassMotion);
+  const { shown, closing: retracting, glassy, bind, glass } = useGlassPresence(open && !collapsed, Boolean(glassAnchor), false, glassMotion);
+  const closing = retracting && !open;
   const titleId = useId();
   const descriptionId = useId();
   const modalId = useMemo(() => crypto.randomUUID(), []);
@@ -151,7 +158,42 @@ export const Modal: React.FC<ModalProps> = ({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [modalId, onClose, open]);
 
-  if (!shown || typeof document === "undefined") return null;
+  // A collapsible dialog keeps its panel (and the caret in it) mounted while `open` even when the
+  // glass is not shown yet (collapsed); the glass itself only mounts once `shown` (expanded/retracting).
+  if ((!open && !shown) || typeof document === "undefined") return null;
+
+  // A shortcut can reopen a collapsible dialog before the backdrop's mousedown
+  // moves focus. Cancel that focus change so it cannot blur the reopened input.
+  const collapsible = collapsed !== undefined;
+  const dismissBackdrop = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (collapsible) event.preventDefault();
+    onClose();
+  };
+
+  const panel = (
+    <div
+      ref={(node) => { dialogRef.current = node; bind(node, glassAnchor ?? null); }}
+      role="dialog"
+      aria-modal={closing ? undefined : "true"}
+      aria-hidden={closing || undefined}
+      inert={closing || undefined}
+      data-collapsed={collapsed ? "" : undefined}
+      data-glass-popup={glassy && shown ? "" : undefined}
+      data-open={glassy && shown ? "" : undefined}
+      data-ending-style={glassy && retracting ? "" : undefined}
+      aria-labelledby={title ? titleId : undefined}
+      aria-describedby={description ? descriptionId : undefined}
+      tabIndex={-1}
+      className={modalPanelClass(size, panelClassName)}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
+      {title ? <h2 id={titleId} className="sr-only">{title}</h2> : null}
+      {description ? <p id={descriptionId} className="sr-only">{description}</p> : null}
+      {shown && glass}
+      {children}
+    </div>
+  );
 
   return createPortal(
     <div
@@ -163,30 +205,10 @@ export const Modal: React.FC<ModalProps> = ({
       data-modal-overlay=""
       data-closing={closing ? "" : undefined}
       className={`${modalOverlayClass(placement)}${closing ? " pointer-events-none" : ""}`}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      onPointerDown={collapsible ? dismissBackdrop : undefined}
+      onMouseDown={collapsible ? undefined : dismissBackdrop}
     >
-      <div
-        ref={(node) => { dialogRef.current = node; bind(node, glassAnchor ?? null); }}
-        role="dialog"
-        aria-modal={closing ? undefined : "true"}
-        aria-hidden={closing || undefined}
-        inert={closing || undefined}
-        data-glass-popup={glassy ? "" : undefined}
-        data-open={glassy && open ? "" : undefined}
-        data-ending-style={glassy && closing ? "" : undefined}
-        aria-labelledby={title ? titleId : undefined}
-        aria-describedby={description ? descriptionId : undefined}
-        tabIndex={-1}
-        className={modalPanelClass(size, panelClassName)}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        {title ? <h2 id={titleId} className="sr-only">{title}</h2> : null}
-        {description ? <p id={descriptionId} className="sr-only">{description}</p> : null}
-        {glass}
-        {children}
-      </div>
+      {surfaceClassName ? <div className={`contents ${surfaceClassName}`}>{panel}</div> : panel}
     </div>,
     document.body,
   );
