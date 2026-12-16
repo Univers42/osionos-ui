@@ -114,6 +114,8 @@ const PICKS = ':is([role=option],[role=menuitem],[data-glass-item],[data-glass-p
 const LIST = ':is([role=listbox],[role=menu],[data-glass-list])'
 /** Closing, a stretching surface's list is gone this long (seconds) after the close begins, ahead of the glass. */
 const LIST_OUT = 0.07
+/** osionos P19: the morphing surface's box on its content: top, right, bottom, left insets, then its corner. */
+const BOX = ['--glass-box-top', '--glass-box-right', '--glass-box-bottom', '--glass-box-left', '--glass-box-round']
 /** What a morphing surface writes on its content for the list: where it is, how large, its cut and its focus. */
 /**
  * What a surface writes on its list, on every frame of its motion: where it is, how large, its
@@ -296,6 +298,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   /** The swell that greets the popup's return: seconds of it left, and whether the popup was shut a frame ago. */
   let settle = 0
   let wasShut = true
+  let wasLabelled = true
+  /** osionos P18: how far out the surface still is when a closing morph's label comes back (0 = upstream: all the way in). */
+  const labelBack = () => clamp(MORPH.labelBack, 0, 0.9)
+  /** osionos P19: the published box goes the moment the morph is at rest, whether or not a frame is drawn after it. */
+  const clearBox = () => {
+    if (content) for (const name of BOX) content.style.removeProperty(name)
+  }
   let moving = false
   let joined = false
   let wasJoined = false
@@ -470,6 +479,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   const stepSwell = (dt: number, still: boolean) => {
     if (!host) return false
     const shut = !isOpen() && open.x < 0.004
+    // osionos P18: a morphing control's label does not wait for the spring's tail.
+    const labelled = !isOpen() && open.x < Math.max(0.004, morphs ? labelBack() : 0)
     if (still) {
       swPress.x = swX.x = swY.x = swPress.v = swX.v = swY.v = swScale.v = 0
       swScale.x = 1
@@ -477,6 +488,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       if (triggerView) triggerView.grow = 1
       settle = 0
       wasShut = shut
+      wasLabelled = labelled
       setLabel('')
       return false
     }
@@ -488,10 +500,11 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       // A morphing control lights up with that swell. A press still lit is topped up, never added to.
       // (Not after a soft close, which ends without a light.)
       if (morphs && MORPH.closeSoft <= 0.5 && glow.x < SETTLE_GLOW) light(undefined, undefined, SETTLE_GLOW - Math.max(glow.x, 0), false, false)
-      // A label that comes back letter by letter (GlassPopupText) does so at that moment, at once.
-      if (morphs) setLabel('in')
     }
-    if (!shut) setLabel('')
+    // A label that comes back letter by letter (GlassPopupText) does so at that moment, at once.
+    if (morphs && labelled && !wasLabelled) setLabel('in')
+    if (!labelled) setLabel('')
+    wasLabelled = labelled
     wasShut = shut
     const greeting = settle > 0
     settle = Math.max(0, settle - dt)
@@ -623,7 +636,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       // As it grows it is carried MORPH.drop px above its place (below it, coming from below), and comes into it on a soft spring of its own.
       const cy = lerp(body.cy, c.top + c.height / 2, tall ? lead : follow) - way * MORPH.drop * (clamp(lead) - Math.min(drop.x, clamp(lead)))
       // Round all the way while it grows; the surface's own corners as it settles.
-      const r = Math.min(lerp(Math.min(hx, hy), panelRadius, smooth(Math.min(MORPH.cornersFrom, 0.99), 1, clamp(calm.x))), hx, hy)
+      // osionos P17: `MORPH.round` 0 keeps the control's own corners on the way (upstream: round all the way).
+      const growing = lerp(Math.min(body.hx, body.hy, hx, hy), Math.min(hx, hy), clamp(MORPH.round))
+      const r = Math.min(lerp(growing, panelRadius, smooth(Math.min(MORPH.cornersFrom, 0.99), 1, clamp(calm.x))), hx, hy)
       const list = listOf()
       // How far the surface sticks out of the control, as the stretch counts it: its shadow comes with it.
       out = smooth(0, 48, 2 * Math.max(hx - body.hx, hy - body.hy))
@@ -789,7 +804,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     }
     if (!morphs) return set(list, '--glass-ride-y', `${s.ride.toFixed(2)}px`, '0.00px')
     // The control's label leaves as its glass does: softer, then gone.
-    const gone = smooth(0, MORPH.labelOut, s.t)
+    // osionos P18: closing, it is back while the glass lands (`MORPH.labelBack`), not after it.
+    const back = isOpen() ? 0 : labelBack()
+    const gone = smooth(back, back + MORPH.labelOut, s.t)
     if (host && gone > 0 !== 'glassMorphing' in host.dataset) {
       if (gone > 0) host.dataset.glassMorphing = ''
       else delete host.dataset.glassMorphing
@@ -810,7 +827,12 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     set(host, '--glass-lit', litAt(0, 0), '')
     // (A light kept to the control never reaches the surface's content.)
     set(list, '--glass-list-lit', m && s.lit?.blob ? litAt(m.cx - s.body.cx, m.cy - s.body.cy) : '', '')
-    if (!m || !l || !s.c || (Math.abs(open.x - 1) < 1e-3 && Math.abs(cross.x - 1) < 1e-3 && calm.x > 0.999 && drop.x > 0.9995)) {
+    const rested = Math.abs(open.x - 1) < 1e-3 && Math.abs(cross.x - 1) < 1e-3 && calm.x > 0.999 && drop.x > 0.9995
+    // osionos P19: the surface's own box and corner, as insets of the content's box, for a host
+    // that cuts its content to the glass (the launcher). Gone at rest: the host's own value stands.
+    const box = m && s.c && !rested ? [m.cy - m.hy - s.c.top, s.c.left + s.c.width - m.cx - m.hx, s.c.top + s.c.height - m.cy - m.hy, m.cx - m.hx - s.c.left, m.r] : null
+    for (const [i, name] of BOX.entries()) set(content, name, box ? `${box[i].toFixed(1)}px` : '', '')
+    if (!m || !l || !s.c || rested) {
       for (const name of RIDE) set(list, name, '', '')
       return
     }
@@ -1190,7 +1212,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         const m3 = held || stepSpring(calm, goal, goal ? { omega: MORPH.calmSpeed, zeta: 1 } : back, dt)
         // The surface comes down into place on a soft spring of its own, MORPH.dropDelay after the press.
         const falls = goal === 1 && waited >= MORPH.dropDelay
-        const m5 = (goal === 1 && !falls) || stepSpring(drop, falls ? 1 : goal, goal ? { omega: MORPH.dropSpeed, zeta: Math.min(MORPH.dropDamping, 1) } : back, dt)
+        // osionos P17: with no drop to make (`MORPH.drop` 0) its spring is at its end at once. Left
+        // running, it kept a morph that had arrived "moving" for its whole soft fall.
+        if (!MORPH.drop) {
+          drop.x = goal
+          drop.v = 0
+        }
+        const m5 = !!MORPH.drop && ((goal === 1 && !falls) || stepSpring(drop, falls ? 1 : goal, goal ? { omega: MORPH.dropSpeed, zeta: Math.min(MORPH.dropDamping, 1) } : back, dt))
         let m4 = stepSpring(recoil, 0, goal || rebounding ? { omega: MORPH.swingSpeed / Math.sqrt(heavy), zeta: Math.min(MORPH.swingDamping, 0.999) } : back, dt)
         if (m4 && Math.abs(recoil.x) < 1 / 64 && Math.abs(recoil.v) < 0.05) {
           recoil.x = recoil.v = 0
@@ -1204,6 +1232,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
             m4 = rebounding
           }
           open.x = open.v = cross.x = cross.v = calm.x = calm.v = drop.x = drop.v = 0
+          clearBox()
           if (!m4) {
             recoil.x = recoil.v = 0
             rebounding = false
@@ -1218,6 +1247,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         }
         landed = false
         moving = m1 || m2 || m3 || m4 || m5
+        if (!moving) clearBox()
         if (goal && moving && rec.length < 1500) {
           recT += dt
           rec.push({ t: recT, open: open.x, bridge: 0, rc: recoil.x, reveal, snapped: false, cross: cross.x, calm: calm.x, drop: drop.x })

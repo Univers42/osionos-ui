@@ -761,6 +761,17 @@ export const GOOEY = {
 }
 
 /**
+ * osionos P16: the longest step of time one frame may take, in seconds (upstream: 1/30). Every
+ * spring here is solved exactly (`stepSpring`), so a longer step lands where many short ones
+ * would. With 1/30, a machine whose glass frame takes longer played every motion in slow motion
+ * instead of dropping frames.
+ * Caveat: a frame later than this still plays slow (a stall of a second must not skip a whole
+ * opening), and the few eased values that are not springs (`x += (to - x) * min(1, dt * k)`)
+ * take one coarser step per late frame.
+ */
+export const CLOCK = { maxStep: 1 / 10 }
+
+/**
  * The morphing popup: a control that becomes its surface. The surface (Card's glass, as in the
  * gooey popup) comes out over the control itself: round all the way, a little past its own box,
  * then settled, while the control lets go of its label and its glass gives way to the card. The
@@ -786,6 +797,12 @@ export const MORPH = {
   closePace: 1.7,
   /** The control's label is gone once the surface is this far out (0–1). */
   labelOut: 0.02,
+  /**
+   * osionos P18: closing, the label is back once the surface is this far in (0–1), so it comes up
+   * while the glass lands. 0 (upstream) = only once the glass is all the way back, which left the
+   * control empty for the spring's tail.
+   */
+  labelBack: 0.3,
   /** The content fades in with the calm follow, and is fully visible once that is this far (0–1). */
   contentFade: 0.75,
   /** How soft the label gets as it goes, and the content as it starts (a blur, CSS px). */
@@ -801,6 +818,12 @@ export const MORPH = {
   softness: 40,
   /** How the surface starts, in the control's middle: 0 = a circle as tall as the control, 1 = the control's own box. */
   seed: 1,
+  /**
+   * osionos P17: how round it is while it grows. 1 (upstream) = round all the way: its ends are half
+   * circles as tall as it is, so a wide surface passes through a dome. 0 = its corners go from the
+   * control's own to the surface's, the shape one rounded box from start to finish.
+   */
+  round: 0,
   /** It stays round all the way until the calm follow is this far (0–1); its own corners come after. */
   cornersFrom: 0.3,
   /**
@@ -809,7 +832,8 @@ export const MORPH = {
    * (below 1 it swings to and fro). Heavier glass is thrown less and swings slower.
    */
   weight: 8,
-  kick: 8,
+  /** osionos P17: 0 (upstream 8). The search field is not thrown at a key: its top edge stays where it is while it opens. */
+  kick: 0,
   swingSpeed: 17.5,
   swingDamping: 0.6,
   throw: 80,
@@ -819,8 +843,10 @@ export const MORPH = {
    * The surface's way into place: as it grows it is carried up to `drop` CSS px above its place
    * (negative: below), and comes down `dropDelay` seconds after the press on a soft spring
    * (`dropSpeed`; `dropDamping` 1 = no bounce). 0 px = it grows where it is.
+   * osionos P17: 0 (upstream 60). The one morphing control here is the search field at the top
+   * of the window: carried 60 px up, the glass left the window and the field's own edge moved.
    */
-  drop: 60,
+  drop: 0,
   dropDelay: 0.2,
   dropSpeed: 9,
   dropDamping: 1,
@@ -837,13 +863,15 @@ export const MORPH = {
    * is back in (× `kick`; 0 = it stays still).
    */
   closeSoft: 1,
-  closeSpeed: 14,
+  /** osionos P18: 20 (upstream 14). At 14 the glass is back in after 0.55 s, and the panel's own 600 ms ceiling cut the close on any frame that came late. */
+  closeSpeed: 20,
   closeFade: 0.12,
   closeGlowReach: 1,
   closeKick: 1,
   /** The control's own glass (clear, lit) gives way to the card's between these two points of the calm follow (0–1). */
-  frostFrom: 0,
-  frostTo: 0.05,
+  /** osionos P20: 0.15 to 0.75 (upstream 0 to 0.05): the glass stays clear on the way and is the card by the time its content is fully in (`contentFade`), never later. */
+  frostFrom: 0.15,
+  frostTo: 0.75,
 }
 
 /**
@@ -3089,7 +3117,7 @@ function createEngine(): GlassEngine | null {
   let coasting = false
   let coastedAt = 0
   const coast = (now: number) => {
-    const dt = coastedAt ? Math.min((now - coastedAt) / 1000, 1 / 30) : 1 / 60
+    const dt = coastedAt ? Math.min((now - coastedAt) / 1000, CLOCK.maxStep) : 1 / 60
     coastedAt = now
     coasting = stepDrivers(dt)
     if (coasting) requestAnimationFrame(coast)
@@ -3120,7 +3148,7 @@ function createEngine(): GlassEngine | null {
     }
     typed = false
     yielded = false
-    const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
+    const dt = last ? Math.min((now - last) / 1000, CLOCK.maxStep) : 1 / 60
     last = now
     const still = reduced.matches
     const target = pointer.active && !still ? 1 : 0

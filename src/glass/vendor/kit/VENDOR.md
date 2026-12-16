@@ -8,10 +8,10 @@ each keeps one WebGL2 context for the whole page.
 
 | file | upstream path (`src/components/liquid-glass/`) | changed |
 |---|---|---|
-| `engine.ts` | `engine.ts` | P4, P5, P11, P14 |
+| `engine.ts` | `engine.ts` | P4, P5, P11, P14, P16, P17, P18, P20 |
 | `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
 | `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
-| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12, P13, P15 (in its stylesheet, the app's `liquid-glass-popup.css`); two comma statements written as blocks for `no-unused-expressions` |
+| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12, P13, P15 (in its stylesheet, the app's `liquid-glass-popup.css`), P17, P18, P19; two comma statements written as blocks for `no-unused-expressions` |
 
 Every file also starts with one line naming this origin. Upstream's `glass-lens.tsx` (segmented
 controls) is not copied: nothing here uses it.
@@ -106,6 +106,52 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
   opacity 0. `GlassPopupProvider` now fetches the chunk once the app is idle. A chunk that fails
   to load marks the panel `data-glass-off`, so its rows show on the CSS overlay instead of staying
   hidden.
+
+- **P16, motion keeps real time on slow frames** (`engine.ts`, `CLOCK.maxStep`, the two frame
+  loops). Upstream caps a frame's step of time at 1/30 s. A glass frame on software GL takes
+  55-80 ms (P11), so every spring there ran at about half speed or less: the motion did not drop
+  frames, it played in slow motion. `stepSpring` solves each spring exactly, so one long step
+  lands where many short ones would (`tests/canvas/glass-morph.test.ts`). The cap is now 1/10 s.
+  It is kept, not removed: a stall of a second must not skip a whole opening. Scope: this
+  engine's two loops only, so every glass this kit draws (Buttons, popups, menus, the launcher),
+  on frames later than 33 ms; below that nothing changes. The Switch and the Slider run on the
+  older renderer's own loop (`../runtime.ts`, the `1 / 30` cap in its frame), which is not
+  changed: the two renderers keep different clocks on slow frames (ruling "glass kit 5", K5-1).
+  What gets coarser on a late frame: the eased values that are not springs
+  (`x += (to - x) * min(1, dt * k)`) and the linear countdowns (`LIST_OUT` 0.07 s, `closeFade`
+  0.12 s) can finish in one frame, and a queue of rows can show several rows at once.
+- **P17, a morph is one rounded box that grows where it is** (`engine.ts`, `MORPH.round` 0, new,
+  `MORPH.drop` 60 → 0 and `MORPH.kick` 8 → 0; `glass-popup.tsx`, the morph's corner). Upstream keeps the surface "round all the way"
+  while it grows: its ends are half circles as tall as it is. The launcher's surface is 500 px
+  wide, so it passed through a dome, opening and closing (frames of 0.6.89, 2026-12-16). With
+  `round` 0 the corner goes from the control's own to the surface's, the shape one rounded box
+  throughout: Apple's matched-geometry morph ("Applying Liquid Glass to custom views",
+  `glassEffectID`). `round` 1 is upstream's shape. `drop` 0: the search field sits at the top of
+  the window, and carried 60 px up its glass left the window. `kick` 0: the field is not thrown
+  at a key, so its top edge holds still while it opens (K5-5). With no drop to make, the drop's
+  spring is put at its end at once (`glass-popup.tsx`, `advance`): left running it kept an
+  arrived morph "moving", and its box published (P19), for the whole of its soft fall.
+- **P18, the label is back while the glass lands** (`engine.ts`, `MORPH.labelBack` 0.3, new, and
+  `MORPH.closeSpeed` 14 → 20;
+  `glass-popup.tsx`, `carry` and `stepSwell`). Upstream brings a morphing control's label back
+  once the surface is all the way in (0.4 % out). A soft close lands on a critically damped spring
+  (`closeSpeed` 14): 30 % out at 0.17 s, 0.4 % out at 0.55 s, and the content is gone at 0.12 s,
+  so the control stood empty for about 0.4 s. The label now starts when the surface is 30 % out.
+  0 is upstream. `closeSpeed` 14 → 20: at 14 the close needs 0.55 s, and the panel is taken away
+  600 ms after it starts whatever the glass has done (`SETTLE_CEILING_MS`,
+  `atoms/glassPopupSlot.ts`), so a late frame cut it; at 20 the glass is back in after 0.39 s
+  and the label starts at 0.12 s, as the content finishes going (K5-10).
+- **P19, the morph's box is published** (`glass-popup.tsx`, `carry`): `--glass-box-top`,
+  `-right`, `-bottom`, `-left` (insets of the content's box) and `--glass-box-round`, on the
+  content, on every frame of a morph, removed the moment the morph is at rest (in the
+  step that finds it settled, not in a later draw: none may come). The launcher cuts its panel to them
+  (`src/app/styles/launcher.css`). It used to cut by `--glass-out`, the content's fade, which runs
+  on the slow spring: for most of the way out a straight CSS edge hid the glass's own.
+- **P20, the glass stays glass on the way** (`engine.ts`, `MORPH.frostFrom` 0 → 0.15, `frostTo`
+  0.05 → 0.75). Upstream swaps the control's clear glass for the card's in the first 5 % of the
+  follow, so what travelled was the card. The surface now grows as clear glass and takes the card
+  as its content comes into focus: `frostTo` is `contentFade` (0.75), so the text is never fully
+  in over a card that is not (K5-2). At rest nothing changes: the card of P9.
 
 ## What it does not do here
 
