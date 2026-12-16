@@ -3,14 +3,35 @@ import React from "react";
 import { GlassPopupSlot, type GlassPopupPairProps } from "../atoms/glassPopupSlot";
 import { useGlassControlsRefract, useGlassMotionReduced } from "./glassMaterial";
 
-// The popup is its own chunk, fetched the first time a panel opens with the glass asked. A chunk
-// that fails to load draws nothing, and the panel keeps its CSS.
-const LazyPair = React.lazy(() => import("./GlassPopupPair").catch(() => ({ default: () => null })));
+/** A popup with no glass to draw it: the panel takes its CSS overlay, as without WebGL2 (P7). */
+function GlassOff({ content }: GlassPopupPairProps): null {
+  React.useLayoutEffect(() => {
+    content.setAttribute("data-glass-off", "");
+  }, [content]);
+  return null;
+}
+
+// The popup is its own chunk. It is fetched once the app is idle, so the first panel opened does
+// not wait on it with its rows hidden; a chunk that fails to load leaves the panels their CSS.
+const loadPair = () => import("./GlassPopupPair").catch(() => ({ default: GlassOff }));
+const LazyPair = React.lazy(loadPair);
 const renderGlassPopupPair = (props: GlassPopupPairProps) => (
   <React.Suspense fallback={null}>
     <LazyPair {...props} />
   </React.Suspense>
 );
+
+function usePrefetch(active: boolean): void {
+  React.useEffect(() => {
+    if (!active) return undefined;
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(() => void loadPair(), 200);
+      return () => clearTimeout(timer);
+    }
+    const idle = requestIdleCallback(() => void loadPair(), { timeout: 2000 });
+    return () => cancelIdleCallback(idle);
+  }, [active]);
+}
 
 /**
  * Hands every panel that asks a popup of the library's glass while Refracting is asked and the
@@ -21,5 +42,7 @@ const renderGlassPopupPair = (props: GlassPopupPairProps) => (
 export function GlassPopupProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const refract = useGlassControlsRefract();
   const still = useGlassMotionReduced();
-  return <GlassPopupSlot.Provider value={refract && !still ? renderGlassPopupPair : null}>{children}</GlassPopupSlot.Provider>;
+  const active = refract && !still;
+  usePrefetch(active);
+  return <GlassPopupSlot.Provider value={active ? renderGlassPopupPair : null}>{children}</GlassPopupSlot.Provider>;
 }

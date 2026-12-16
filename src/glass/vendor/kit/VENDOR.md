@@ -11,7 +11,7 @@ each keeps one WebGL2 context for the whole page.
 | `engine.ts` | `engine.ts` | P4, P5, P11, P14 |
 | `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
 | `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
-| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12, P13; two comma statements written as blocks for `no-unused-expressions` |
+| `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12, P13, P15 (in its stylesheet, the app's `liquid-glass-popup.css`); two comma statements written as blocks for `no-unused-expressions` |
 
 Every file also starts with one line naming this origin. Upstream's `glass-lens.tsx` (segmented
 controls) is not copied: nothing here uses it.
@@ -95,6 +95,17 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
   holds the budget (first row ≤ 225 ms, last row ≤ 375 ms, medians on software GL, which
   ran 1.5× the Mac's times before the change: 760 ms against 505 ms). Every `stretch`
   popup is affected (menus, selects, context menus); `morph` and `grow` have their own tunes.
+
+- **P15, a row waits for the glass** (the app's `src/app/styles/liquid-glass-popup.css`, the item
+  reveal rule). Upstream's rule divides by `var(--glass-gap)` and `var(--glass-fade)` with no
+  fallback, and the engine writes both only on its first frame. Before that the calc is invalid
+  and an item's opacity falls back to 1. A title menu is its own `role=menu`, so the list rule
+  never hides its rows. On the installed 0.6.88 (Linux, software GL), the View menu's rows were
+  fully drawn with no glass for the 5 s the first open took to fetch the popup chunk and start the
+  engine (opacity sampled per animation frame, 2026-12-16). With a fallback of 1 an item waits at
+  opacity 0. `GlassPopupProvider` now fetches the chunk once the app is idle. A chunk that fails
+  to load marks the panel `data-glass-off`, so its rows show on the CSS overlay instead of staying
+  hidden.
 
 ## What it does not do here
 
