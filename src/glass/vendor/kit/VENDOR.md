@@ -8,7 +8,7 @@ each keeps one WebGL2 context for the whole page.
 
 | file | upstream path (`src/components/liquid-glass/`) | changed |
 |---|---|---|
-| `engine.ts` | `engine.ts` | P4, P5, P11 |
+| `engine.ts` | `engine.ts` | P4, P5, P11, P14 |
 | `glass-layer.tsx` | `glass-layer.tsx` | P1, P2, P6 |
 | `dom-snapshot.ts` | `dom-snapshot.ts` | one `let` split for `prefer-const` |
 | `glass-popup.tsx` | `glass-popup.tsx` | P7, P8, P9, P10, P12, P13; two comma statements written as blocks for `no-unused-expressions` |
@@ -85,6 +85,16 @@ each one (ruling "glass kit 2", 2026-12-14, conditions G2-3 to G2-7; P6 was adde
   morph — so the first painted frame is cheap (open p95 ≈ 88 ms) and the picture is re-taken as the
   shape grows. At rest the shape is the panel, so the settled canvas is unchanged. Only `morph`
   (the launcher) is affected; `stretch` and `grow` keep the panel-sized box.
+- **P14, a menu's rows are readable at once** (`engine.ts`, `GOOEY`: `openSpeed` 11 → 16,
+  `itemsAt` 0.85 → 0.05, `itemsGap` 0.06 → 0.01, `itemsFade` 0.22 → 0.06). Upstream holds the list
+  until the panel is 85 % open and then queues the rows 60 ms apart: on the owner's Mac (ASAP Local
+  0.6.83, liquid glass, View, 13 rows) the first row was readable 505 ms after the click and the
+  last one at 993 ms (measured per animation frame in the page, 2026-12-16), which read as "the
+  panels are slow to appear". The rows now start as the panel leaves the trigger and are cut to the
+  growing glass, so they come up inside it. The app's `tests/e2e/perf/titleMenuReveal.perf.spec.mjs`
+  holds the budget (first row ≤ 225 ms, last row ≤ 375 ms, medians on software GL, which
+  ran 1.5× the Mac's times before the change: 760 ms against 505 ms). Every `stretch`
+  popup is affected (menus, selects, context menus); `morph` and `grow` have their own tunes.
 
 ## What it does not do here
 

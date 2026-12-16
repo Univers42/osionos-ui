@@ -717,8 +717,9 @@ export function rubberBand(offset: number, limit: number, resistance = 0.55) {
 export const GOOEY = {
   /** How heavy the two halves are. Heavier glass is thrown less by a jolt and swings back slower. */
   weight: 6,
-  /** The panel opening: speed, and damping (below 1 it overshoots as it lands). */
-  openSpeed: 11,
+  /** The panel opening: speed, and damping (below 1 it overshoots as it lands).
+   *  osionos P14: 16, was 11: the panel is 85 % open in about 0.21 s, was 0.31 s. */
+  openSpeed: 16,
   openDamping: 1,
   /** Closing replays the opening backwards, at closeSpeed / openSpeed × its pace (equal = the same pace). */
   closeSpeed: 26,
@@ -738,9 +739,13 @@ export const GOOEY = {
   panelJolt: 0,
   triggerSag: 6,
   /** The list: how far open the panel is when the first option appears (0–1), the delay between options and each one's fade (seconds). */
-  itemsAt: 0.85,
-  itemsGap: 0.06,
-  itemsFade: 0.22,
+  // osionos P14: a menu is read before it is admired. The upstream values (0.85, 0.06, 0.22) kept the
+  // first row unreadable for 505 ms and the last for 993 ms on the owner's Mac (0.6.83, View, 13 rows).
+  // The rows now start as the panel leaves the trigger and are clipped by the growing glass, so they
+  // appear inside it instead of after it.
+  itemsAt: 0.05,
+  itemsGap: 0.01,
+  itemsFade: 0.06,
   /**
    * Small controls only: a single icon, or a label of about five letters (up to roughly twice as
    * wide as they are tall). The bridge is as wide as the whole control there, so it gets its own
