@@ -13,13 +13,30 @@ function GlassOff({ content }: GlassPopupPairProps): null {
 
 // The popup is its own chunk. It is fetched once the app is idle, so the first panel opened does
 // not wait on it with its rows hidden; a chunk that fails to load leaves the panels their CSS.
-const loadPair = () => import("./GlassPopupPair").catch(() => ({ default: GlassOff }));
+type Pair = React.ComponentType<GlassPopupPairProps>;
+let loadedPair: Pair | null = null;
+let pairLoad: Promise<{ default: Pair }> | null = null;
+const loadPair = () =>
+  (pairLoad ??= import("./GlassPopupPair")
+    .catch(() => ({ default: GlassOff }))
+    .then((module: { default: Pair }) => {
+      loadedPair = module.default;
+      return module;
+    }));
 const LazyPair = React.lazy(loadPair);
-const renderGlassPopupPair = (props: GlassPopupPairProps) => (
-  <React.Suspense fallback={null}>
-    <LazyPair {...props} />
-  </React.Suspense>
-);
+// A loaded pair is rendered as itself, never through the lazy boundary. React holds a boundary
+// that suspended for up to 300 ms before showing its content, even when the chunk was already
+// fetched: the first menu of a session waited 300 ms with no glass on the Mac (0.6.92, measured
+// per frame 2026-12-16). Caveat: a panel open while the chunk arrives swaps the lazy pair for the
+// loaded one and its glass starts its opening again, which happens only before the idle fetch.
+const renderGlassPopupPair = (props: GlassPopupPairProps) =>
+  loadedPair ? (
+    React.createElement(loadedPair, props)
+  ) : (
+    <React.Suspense fallback={null}>
+      <LazyPair {...props} />
+    </React.Suspense>
+  );
 
 function usePrefetch(active: boolean): void {
   React.useEffect(() => {
