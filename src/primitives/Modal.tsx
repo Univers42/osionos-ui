@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import type { GlassPopupPairProps } from "../atoms/glassPopupSlot";
 import { useGlassPresence } from "../hooks/useGlassPresence";
 import { modalOverlayClass, modalPanelClass, type ModalPlacement } from "./modalLayout";
+import { returnFocus } from "../shared/returnFocus";
 
 const GROW: Pick<GlassPopupPairProps, "opening"> = { opening: "grow" };
 
@@ -118,7 +119,7 @@ export const Modal: React.FC<ModalProps> = ({
       if (stackIndex !== -1) MODAL_STACK.splice(stackIndex, 1);
       unlockBodyScroll();
       const previous = previousFocusRef.current;
-      if (previous instanceof HTMLElement) previous.focus();
+      if (previous instanceof HTMLElement) returnFocus(previous);
     };
   }, [initialFocusRef, modalId, open]);
 
